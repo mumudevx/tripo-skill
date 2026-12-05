@@ -14,8 +14,8 @@ MAX_DESCRIPTION = 1024
 
 # scripts/ entries of the plan's File Structure (data/*.json are data, not scripts)
 FILE_STRUCTURE_SCRIPTS = (
-    "common.py", "glbstat.py", "bl.py", "tripo_plan.py", "cli_watch.py",
-    "hooks/tripo_guard.py",
+    "common.py", "glbstat.py", "bl.py", "studio_plan.py",
+    "studio/state.js", "studio/open_settings.js",
     "blender/_io.py", "blender/skill_io.py", "blender/qa.py", "blender/render_sheet.py",
     "blender/fixkit/normals.py", "blender/fixkit/ops.py", "blender/normalize.py",
     "blender/apply_recipe.py", "blender/export.py",
@@ -26,16 +26,16 @@ FILE_STRUCTURE_SCRIPTS = (
 
 # rules later tasks' rulings bind into SKILL.md (Task 6 CV5, Task 9 CV1, Task 12 CV3)
 CARRY_FORWARD = {
-    "session start installs updates": "cli_watch.py check --update",
+    "session start reads the balance in Studio": "state.js",
     "placement always applies the approved plan": "--expect <plan_sha256>",
     "normalize takes the swizzled Godot size": "normalize_target_size",
     "asset folder shared by raw files and provenance": "<art_source>/<kind>/<id>/",
-    "lock detection": "tripo_guard",
+    "paid clicks follow the credit mode": "credits.approval",
     "skill patches go to proposals": "docs/proposals/",
     "QA details file": "qa/vNN/report.md",
     "batched question": "1A, 2B, 3 geç",
-    "failed CLI install is reported (K13, T14-1)": "update_error",
-    "failed update check is reported (K13, T14-1)": "update_check_error",
+    "settings are read back before a paid click": "read it back",
+    "no API, MCP or CLI": "Never the Tripo API, the Tripo MCP or tripo-cli",
     "project lessons are written when learned, not only at the end (spec 17, T17 F1)": "Lessons, when learned",
 }
 
@@ -109,12 +109,6 @@ class SkillMdTest(unittest.TestCase):
         text = read_skill()
         missing = [why for why, needle in CARRY_FORWARD.items() if needle not in text]
         self.assertEqual(missing, [], "SKILL.md lacks rules bound by earlier rulings")
-
-    def test_cli_updates_names_error_fields(self):
-        # T14-1: a failed install or update check must not stay silent (K13)
-        text = (ROOT / "references" / "cli-updates.md").read_text(encoding="utf-8")
-        for field in ("update_error", "update_check_error"):
-            self.assertIn(field, text)
 
     def test_no_higgsfield(self):
         # same rule as tests/test_references.py (K11), applied to SKILL.md itself

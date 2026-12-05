@@ -45,8 +45,11 @@ PLATFORM_OF = {"windows desktop": "pc", "macos": "pc", "linux": "pc",
 PLATFORMS = ("pc", "mobile")
 ASSET_LOG_FORMATS = ("grime", "patina", "none")
 PLACEMENT_MODES = ("scene_swap", "generator_script")
-DEFAULT_PINNED = {"cli": "0.9.0", "gen_model": "v3.1-20260211",
-                  "texture_model": "v3.0-20250812", "rig_model": "v3.0-20250812"}
+# Tripo Studio defaults (references/generation-planning.md section 2, rigging.md section 3)
+DEFAULT_PINNED = {"smart_mesh_model": "P2.0", "hd_model": "H3.5", "rig_skeleton": "Mixamo"}
+# How paid Studio steps are approved (SKILL.md section 3)
+CREDIT_APPROVALS = ("per_step", "per_task", "standing")
+DEFAULT_CREDITS = {"approval": "per_step", "cap_per_task": None}
 
 # section -> allowed keys (a typo in an answer is an error, never silently dropped)
 SECTIONS = {
@@ -54,10 +57,11 @@ SECTIONS = {
     "naming": ("model_pattern", "root"),
     "paths": ("art_source", "models", "asset_log"),
     "pinned": tuple(DEFAULT_PINNED),
+    "credits": tuple(DEFAULT_CREDITS),
 }
 TOP_KEYS = ("schema", "engine", "renderer", "platforms", "art_style", "pbr", "game_camera",
             "texel_density", "budgets", "naming", "paths", "asset_log_format", "placement_mode",
-            "pinned", "check_commands")
+            "pinned", "credits", "check_commands")
 
 
 class AnswerError(Exception):
@@ -170,6 +174,7 @@ def detect(root: Path) -> tuple:
         "asset_log_format": log_format,
         "placement_mode": "generator_script" if generators else "scene_swap",
         "pinned": dict(DEFAULT_PINNED),
+        "credits": dict(DEFAULT_CREDITS),
         "check_commands": checks,
     }
     return profile, warnings
@@ -247,6 +252,13 @@ def validate(p: dict) -> None:
     need(p["placement_mode"] in PLACEMENT_MODES, f"placement_mode must be one of {', '.join(PLACEMENT_MODES)}")
     for k, v in p["pinned"].items():
         need(isinstance(v, str) and v, f"pinned.{k} must be a non-empty string")
+    need(p["credits"]["approval"] in CREDIT_APPROVALS,
+         f"credits.approval must be one of {', '.join(CREDIT_APPROVALS)}")
+    cap = p["credits"]["cap_per_task"]
+    need(cap is None or (isinstance(cap, int) and not isinstance(cap, bool) and cap > 0),
+         "credits.cap_per_task must be a positive integer or null")
+    need(p["credits"]["approval"] != "standing" or cap is not None,
+         "credits.approval standing needs credits.cap_per_task (a standing approval always has a cap)")
     need(isinstance(p["check_commands"], list) and all(isinstance(c, str) and c for c in p["check_commands"]),
          "check_commands must be a list of strings")
 

@@ -2,15 +2,16 @@
 
 When to read this: phase 6 (problem report, options, apply), right after a QA run that found something worth fixing.
 
-For every finding the user gets up to three options: **A** Blender (0 credits), **B** Tripo (credits, through the lock window), **C** regenerate (only when the main geometry is broken or missing). Free work is prepared as a preview without asking; applying it, and every paid option, waits for the one batched answer ("1A, 2B, 3 geç").
+For every finding the user gets up to three options: **A** Blender (0 credits), **B** Tripo Studio (credits, approved per `SKILL.md` section 3), **C** regenerate (only when the main geometry is broken or missing). Free work is prepared as a preview without asking; applying it, and every paid option, waits for the one batched answer ("1A, 2B, 3 geç").
 
 ## 1. The ladder (spec 13), cheapest first
 
 1. **Engine-side setting** (`engine_side`): Godot import option, material, collision, LOD. 0 credits.
 2. **Blender operator** from `fixkit` in a fix recipe. 0 credits.
-3. **Retexture** (`tripo_retexture`, a Tripo `texture` step, 10 to 30): colour or texture problems on a good mesh. Worked about half the time in the prior projects.
-4. **Re-unwrap** (`tripo_uv`, a Tripo `uv` step, 20: overlapping or broken UVs on a good mesh; keeps rig and animation) or **re-decimate with v3.0** (`tripo_decimate`, 35): budget, messy triangles, broken UVs together.
-5. **Regenerate** (`tripo_regenerate`, 20 to 60): only for a broken or missing main part. Cap 2 per asset (B11); if the image caused it, fix the image first (`image-preflight.md`).
+3. **Retexture** (`tripo_retexture`: Studio Texture at 2K, 10, or Texture Edit for one area): colour or texture problems on a good mesh. Worked about half the time in the prior projects. On a model edited locally it means `Upload 3D Model` first.
+4. **Re-unwrap** (`tripo_uv`: Studio Smart UV, price not measured, free retries; then a new texture) or **Retopology** (`tripo_decimate`: Studio Retopology to the budget, 35; keeps HD textures and PBR): budget, messy triangles, broken UVs together.
+4b. **Edit Mesh** (`tripo_regenerate` for one region: Retry Selection on a box): a hole, a broken or fused small part on an otherwise good mesh; before texture.
+5. **Regenerate** (`tripo_regenerate`, 100-150): only for a broken or missing main part. Cap 2 per asset (B11); if the image caused it, fix the image first (`image-preflight.md`).
 6. **Place as is, fix later**: put it in the game and add a priced note to the later list in `assets/<id>.json` `decisions`.
 
 Who fixes what (K12):
@@ -22,7 +23,7 @@ Who fixes what (K12):
 | UVs, texture and colour fixes, texture size (`--max-texture`) | LODs (Godot generates them) |
 | separating parts, naming | import settings (the params `godot_place.py` writes; no texture size limit) |
 
-Order: **cloud first, then local**. All paid Tripo steps run (each its own command, B17) before any Blender fix; the raw output stays frozen in `raw/<label>/`. The one exception is rig (B18): rig is the last cloud step and comes after the Blender geometry fixes. Warn when a Blender choice makes a later Tripo step more expensive: a locally edited model can only go back to Tripo as a file, which adds an import task with an unpublished price and normalizes scale.
+Order: **cloud first, then local**. All paid Studio steps run (one step at a time, B17) before any Blender fix; the raw output stays frozen in `raw/<label>/`. The one exception is rig (B18): rig is the last cloud step and comes after the Blender geometry fixes. Warn when a Blender choice makes a later Tripo step more expensive: a locally edited model can only go back to Studio through `Upload 3D Model`, which normalizes scale and may change UVs.
 
 ## 2. One row per QA code
 
@@ -30,27 +31,27 @@ Columns: A = Blender ops (the `fix_options` names `qa.py` reports); B = Tripo ro
 
 | code | A: Blender (0 credits) | B: Tripo (credits) | C: regenerate when | keeps rig | keeps UV | keeps scale |
 |---|---|---|---|---|---|---|
-| `OVER_BUDGET` | none in fixkit (Godot LODs do not lower LOD0) | `tripo_decimate`: decimate `model=v3.0;face_limit=<budget>;smart_uv=true`, 35 (40 quad); never v2.0 | never for budget alone | A n/a; B no (decimate before rig) | B no: new UVs, texture re-baked | B unknown: re-run `normalize.py` |
-| `NON_MANIFOLD` | `weld_boundary`, then `delete_region` on the bad faces (+ `fill_holes`) | segment v2.0 (price unknown) + complete `quick_cap` 30 | thousands of edges across the main body | A refuses rigged; B no | A yes on untouched faces; B unknown | A yes; B unknown |
-| `HOLES` | `weld_boundary` (seam weld + open-edge snap), then `fill_holes` (loop walker, caps take rim UVs) | segment v2.0 (price unknown) + complete `quick_cap` 30 | a main part is missing, not just open | A refuses rigged; B no | A yes (caps get rim UVs); B unknown | A yes; B unknown |
+| `OVER_BUDGET` | none in fixkit (Godot LODs do not lower LOD0) | `tripo_decimate`: Retopology to the budget (Triangle, Smart Mesh on), 35; on Smart Mesh output a new texture follows | never for budget alone | A n/a; B no (retopo before rig) | B no: new UVs, texture re-baked | B unknown: re-run `normalize.py` |
+| `NON_MANIFOLD` | `weld_boundary`, then `delete_region` on the bad faces (+ `fill_holes`) | Edit Mesh on the region; Studio Auto Fix 10 (once per model) | thousands of edges across the main body | A refuses rigged; B no | A yes on untouched faces; B unknown | A yes; B unknown |
+| `HOLES` | `weld_boundary` (seam weld + open-edge snap), then `fill_holes` (loop walker, caps take rim UVs) | Edit Mesh on the region; Studio Auto Fix 10 (once per model) | a main part is missing, not just open | A refuses rigged; B no | A yes (caps get rim UVs); B unknown | A yes; B unknown |
 | `LOOSE_PARTS` | `remove_loose` (pieces under `min_tris_pct`, needs a weld), or `delete_region` for a named piece | none | the pieces are a needed part that came out detached and broken | A refuses rigged | A yes | A yes |
 | `FLIPPED_NORMALS` | `delete_region` + `fill_holes` on the flipped patch | `tripo_regenerate` | flipped over a large visible area | A refuses rigged; C no | A yes | A yes |
-| `SLIVERS` | none in fixkit | `tripo_decimate` (v3.0, 35) remeshes; `tripo_regenerate` from views (bicycle 2.5% to 0.8%) | slivers come with broken shapes (spokes, teeth) | B no | B no: new UVs | B unknown |
+| `SLIVERS` | none in fixkit | `tripo_decimate` (Retopology, 35) remeshes; `tripo_regenerate` from views (bicycle 2.5% to 0.8%) | slivers come with broken shapes (spokes, teeth) | B no | B no: new UVs | B unknown |
 | `GROUND_SLAB` | `remove_ground_slab` (max_height_pct 3, regrounds the model) | none | never; remove the ground line from the image for the next run | A refuses rigged | A yes | A yes (reground to the old floor) |
 | `NOT_GROUNDED` | `normalize` (yaw, scale, `bottom_center` pivot); `delete_region` for a stray low piece | none | the model is tilted in its own geometry beyond a yaw fix | A refuses rigged | A yes | A sets it: uniform scale to the placeholder |
 | `ASYMMETRY` | `mirror_half` (keep the good side, weld the seam), `clone_part` (copy a good handle or wheel over a bad one) | `tripo_regenerate` from a symmetric front view | both halves are bad | A refuses rigged | A yes (copied faces carry their UVs) | A yes |
-| `BACK_COPY` | geometry only: `flatten_region` (press the copied relief flat) or `delete_region` + `fill_holes` (cut the copied parts, cap the hole). **Copied paint: none / partial.** Neither op removes paint: pressed faces keep their texture and `fill_holes` caps take their UVs from the rim, so the copied paint stays visible on the flat back and `UV_OVERLAP` rises (tool chest: back relief 0 after the fix, drawer paint still there, UV overlap 26.6%). `recolour` is no fix for it: it edits the whole texture, it has no region | `tripo_retexture` 10 to 30: the honest rung for copied paint (on a locally edited mesh it goes back as a file: import task, price unknown, so retexture before the Blender fix when possible); `tripo_regenerate` for copied geometry the image caused | the copy is a whole extra object (two screwdrivers) | A refuses rigged | A yes on pressed faces; caps reuse rim UVs (overlap rises); B new texture | A yes |
-| `UV_OVERLAP` | none in fixkit (a manual re-unwrap + bake in Blender is possible) | `tripo_uv` (recommended): `uv` (Smart UV) 20, re-unwraps and remaps the texture, rig and animation, at most 80000 tris; or `tripo_decimate` v3.0 `smart_uv` 35 when the budget is also over; `tripo_retexture` 10 to 30 only when the texture itself is bad | never | B `uv` yes | B `uv` new layout, texture remapped | B unknown |
-| `LOW_TEXEL` | none (a larger texture cannot be invented locally) | `tripo_retexture`: texture `texture_quality=detailed` 20 (`extreme` 30) | never | B unknown: retexture before rig | B unknown | B same mesh |
-| `PALETTE_DRIFT` | `recolour` with `ref_palette` (saturation matched to the reference) or `hsv_shift` | `tripo_retexture` 10 to 30 (texture v3.5) | never | A refuses rigged | A yes (pixels only) | A yes |
-| `BAKED_LIGHT` | `recolour` (partial: lifts dark areas, cannot remove a light direction) | `tripo_retexture`: texture `model=v3.5;delight=true` 10 to 30 | never | A refuses rigged; B unknown | A yes | A yes; B same mesh |
-| `TOO_MANY_INFLUENCES` | none in fixkit (geometry is frozen after rig) | `tripo_rig` again from the clean pre-rig GLB, 25 + import | never | `engine_side`: accept it when the target allows (Godot supports up to 8 weights; 4 is the portable limit), keeps the rig | yes | yes |
+| `BACK_COPY` | geometry only: `flatten_region` (press the copied relief flat) or `delete_region` + `fill_holes` (cut the copied parts, cap the hole). **Copied paint: none / partial.** Neither op removes paint: pressed faces keep their texture and `fill_holes` caps take their UVs from the rim, so the copied paint stays visible on the flat back and `UV_OVERLAP` rises (tool chest: back relief 0 after the fix, drawer paint still there, UV overlap 26.6%). `recolour` is no fix for it: it edits the whole texture, it has no region | `tripo_retexture` (Texture 10, or Texture Edit on the back, turned to face it): the honest rung for copied paint (retexture before the Blender fix when possible); `tripo_regenerate` for copied geometry the image caused | the copy is a whole extra object (two screwdrivers) | A refuses rigged | A yes on pressed faces; caps reuse rim UVs (overlap rises); B new texture | A yes |
+| `UV_OVERLAP` | none in fixkit (a manual re-unwrap + bake in Blender is possible) | `tripo_uv` (recommended): Smart UV, then a new texture; or `tripo_decimate` (Retopology, 35) when the budget is also over; `tripo_retexture` only when the texture itself is bad | never | B no: texture before rig | B new layout, new texture | B unknown |
+| `LOW_TEXEL` | none (a larger texture cannot be invented locally) | `tripo_retexture`: Texture at 4K (unmeasured) for a hero, Upscale; export 2K | never | B unknown: retexture before rig | B unknown | B same mesh |
+| `PALETTE_DRIFT` | `recolour` with `ref_palette` (saturation matched to the reference) or `hsv_shift` | `tripo_retexture` (Texture 10; state the colours in the texture prompt) | never | A refuses rigged | A yes (pixels only) | A yes |
+| `BAKED_LIGHT` | `recolour` (partial: lifts dark areas, cannot remove a light direction) | `tripo_retexture`: Texture with Remove Lighting on, 10 (only if the project uses it: `generation-planning.md` section 6) | never | A refuses rigged; B unknown | A yes | A yes; B same mesh |
+| `TOO_MANY_INFLUENCES` | none in fixkit (geometry is frozen after rig) | `tripo_rig`: Auto Rig again (20; Upload 3D Model for a local pre-rig GLB) | never | `engine_side`: accept it when the target allows (Godot supports up to 8 weights; 4 is the portable limit), keeps the rig | yes | yes |
 | `MULTI_MATERIAL` | `separate_parts` by material when the parts should move apart; else `engine_side`: keep a second material only for glass or emissive parts | none | never | A refuses rigged | A yes | A yes (each part gets its own bottom-centre pivot) |
-| `TEXTURE_OVERSIZE` | `max_texture`: `export.py --max-texture 1024` (or `normalize.py --max-texture`) scales every image above that size down at export, same format (JPEG stays JPEG); the `.blend` keeps the full-size source and `export.sh` repeats the flag. QA the exported GLB to confirm | convert `texture_size=1024` or `2048`, 10 (advanced tier) | never | A yes | A yes | A yes |
+| `TEXTURE_OVERSIZE` | `max_texture`: `export.py --max-texture 1024` (or `normalize.py --max-texture`) scales every image above that size down at export, same format (JPEG stays JPEG); the `.blend` keeps the full-size source and `export.sh` repeats the flag. QA the exported GLB to confirm | export again from Studio at 1K or 2K, 0 | never | A yes | A yes | A yes |
 
 Notes on the table:
 - Material budget for `MULTI_MATERIAL`: 1 per prop, 2 with a glass, emissive or alpha part.
-- A defect with no QA code (closed cavity, extra handle, fused prop) uses the same columns: `delete_region` + `fill_holes`, `clone_part`, `separate_parts`; Tripo segment v2.0 (price unknown) / complete 50; regenerate from a fixed image.
+- A defect with no QA code (closed cavity, extra handle, fused prop) uses the same columns: `delete_region` + `fill_holes`, `clone_part`, `separate_parts`; Studio Segment + Fill Parts, or Edit Mesh on the region; regenerate from a fixed image.
 - Glass found in QA is marked as a material in Godot (spec 13). Tripo glass always comes out opaque and painted; PATINA used a shader that reads the painted grey or pale-blue area as glass.
 
 ## 3. Fix recipes, not one-off scripts

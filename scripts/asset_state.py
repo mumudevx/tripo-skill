@@ -15,8 +15,11 @@ Files: assets/<id>.json (schema asset/1) and ledger.jsonl (append-only, one row 
 estimate/result). A file with another schema is never touched or migrated silently: `get` and
 `update` exit 5 with "migrate": true (older) so the caller can migrate it deliberately.
 
-chain entries are valid input for `tripo_plan.py --chain`: kind uses the tripo_plan.KINDS spelling
-(rig_check, never rig-check) and params is the dict that was passed to the planner.
+chain entries are valid input for `studio_plan.py --chain`: kind uses the studio_plan.KINDS spelling
+(smart_mesh, never smart-mesh; hyphens are normalised), "generate" marks a user-supplied raw, and
+the CLI-era kinds of older asset files (decimate, rig_check, retarget, ...) are still accepted.
+params is the dict that was passed to the planner. task_id holds the Tripo Studio model id (the
+uuid in https://studio.tripo3d.ai/workspace/generate/<uuid>).
 A raw result the user supplied (no paid step in this session) is a chain entry with
 "source": "user-supplied": it needs "file" (the frozen copy under raw/<label>/), its status is
 "done", its credits 0 (null is filled in as 0), and task_id stays null unless the user gave it.
@@ -34,9 +37,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402
-import tripo_plan  # noqa: E402
+import studio_plan  # noqa: E402
 
 SCHEMA = "asset/1"
+# Studio steps, "generate" for a user-supplied raw, and the kinds of asset files written in the
+# tripo-cli era (kept so those files can still be read and updated).
+LEGACY_KINDS = ("generate", "decimate", "uv", "smartsegment", "complete", "convert", "rig_check",
+                "retarget", "image_to_multiview", "edit_multiview")
+ALL_KINDS = tuple(dict.fromkeys(studio_plan.KINDS + LEGACY_KINDS))
 ID_RE = re.compile(r"[a-z0-9][a-z0-9_-]*")
 PHASES = ("brief", "preflight", "plan", "generate", "qa", "fix", "rig", "place", "lessons", "done")
 CHAIN_STATUSES = ("planned", "running", "done", "failed")
@@ -87,8 +95,8 @@ def write_json(path: Path, data: dict) -> None:
 
 def kind_of(raw) -> str:
     kind = raw.replace("-", "_") if isinstance(raw, str) else raw
-    if kind not in tripo_plan.KINDS:
-        raise UsageError(f"kind must be one of {', '.join(tripo_plan.KINDS)} (got {raw!r})")
+    if kind not in ALL_KINDS:
+        raise UsageError(f"kind must be one of {', '.join(studio_plan.KINDS)} or generate (got {raw!r})")
     return kind
 
 
@@ -112,7 +120,7 @@ def chain_entry(raw) -> dict:
     if e["status"] not in CHAIN_STATUSES:
         raise UsageError(f"status must be one of {', '.join(CHAIN_STATUSES)} (got {e['status']!r})")
     if not isinstance(e["params"], dict):
-        raise UsageError("params must be an object (the dict passed to tripo_plan)")
+        raise UsageError("params must be an object (the dict passed to studio_plan)")
     if "source" in raw:
         if raw["source"] not in CHAIN_SOURCES:
             raise UsageError(f"source must be one of {', '.join(CHAIN_SOURCES)} (got {raw['source']!r})")

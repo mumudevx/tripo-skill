@@ -1,59 +1,76 @@
-# Rigging and animation: rig-check, rig, retarget, Godot BoneMap
+# Rigging and animation: Studio Auto Rig, animations, Godot checks
 
 When to read this: phase 7 (rig + animation), for characters and anything else that must deform; also in phase 3 when the reference shows a character.
 
 ## 1. Order (B18)
 
 ```
-generation -> paid Tripo fixes -> Blender geometry fixes + normalize -> budget (decimate)
-  -> clean GLB -> rig-check (free on a task; a file adds a paid import) -> rig (25) -> animations (10 each) -> Godot rig check
+generation -> geometry fixes in Studio (Edit Mesh) -> Retopo to budget (HD route) -> texture
+  -> Auto Rig (20) -> animations (presets 0, Text to Motion 20) -> export with skeleton -> local checks
 ```
 
-- Rig is the only cloud step that comes after local fixes: skinning must happen on the final mesh. Decimate to the budget before rigging.
-- After rig, geometry is frozen: only materials and names may change. `apply_recipe.py` and `normalize.py` refuse rigged inputs (exit 2).
-- The prior rigged worker kept its topology unchanged (7884 triangles before and after cleanup).
-- The rig output carries a stray `Icosphere*` helper mesh: drop that object, keep the armature, the skin and every transform as they are.
+- Rig is the last geometry step: skinning happens on the final mesh. Edit Mesh, Retopo and every geometry fix come first. Local Blender fixes on a rigged model are limited to materials and names (`apply_recipe.py` and `normalize.py` refuse rigged inputs, exit 2).
+- A model fixed locally can go back to Studio through `Upload 3D Model` in the Rig tool (OBJ/FBX/STL/GLB, up to 150 MB, facing the camera, T- or A-pose); this is how an assembled character (separate head + body) gets rigged.
+- Auto Rig refuses a person above about 100,000 triangles: retopologise an HD model first.
+- A new texture removes a person's applied animations: texture before rigging, or re-apply the animations afterwards (presets cost nothing again).
 
 ## 2. Pose before generation (B6)
 
-Default: **A-pose**, arms about 40 degrees from the body, elbows slightly bent, hands open and empty, legs slightly apart, clear gaps between arms, torso and legs. The user's only rig that passed was such an A-pose model; the first model failed because a lance was fused to the hands and torso. Tripo's docs and CLI suggest a T-pose instead, and Godot's humanoid profile uses a T-pose as its reference. Which pose rigs better on Tripo is an open question for the first paid run (compare, then record a lesson). Held props are always separate models attached in the engine. The image checks are in `image-preflight.md` items 6 and 7.
+A-pose (arms about 40 degrees from the body, elbows slightly bent, hands open and empty, legs slightly apart, clear gaps) or a strict T-pose. The user's 41 sandwich-truck characters were A-pose and rigged with the Mixamo preset; Tripo's tutorials use T-pose for rig-first characters. Held props are always separate models attached in the engine. Image checks: `image-preflight.md` items 6 and 7; prompt rules: `prompting.md` section 3.
 
-## 3. rig-check (free on a task, its own command; a file input adds a paid import)
+## 3. Auto Rig in Studio (20 credits)
 
-Step: `{"kind": "rig_check", "label": "<asset>-rig_check-vNN", "input": {"file": "export/<asset>.glb"}}` (or `{"task": "@<label>"}` when the model was not edited locally).
+Left bar `Rig`:
 
-<!-- unverified -->
-```bash
-tripo make export/worker.glb --then rig-check --name worker-rig_check-v01
-```
+1. Type `Humanoid` for people; `Other` for animals and other bodies (a non-person in a game is often better as parts moved in code: `generation-planning.md` section 7).
+2. Skeleton preset: **Mixamo** (default; Godot's BoneMapper auto-maps Mixamo names, and free Mixamo clips retarget onto it). Others: UE5 Mannequin, Unity Humanoid Compatible, ActorCore, VRM 1.0 Humanoid. Record the choice in `profile.json` `pinned.rig_skeleton`.
+3. `Auto Rig`. Check in the viewport: pelvis at the hips, hand and foot joints inside the mesh, finger joints present (P2.0 rigs reach the fingers).
 
-- Returns `riggable` (true/false) and `rig_type` (`biped`, `quadruped`, `hexapod`, `octopod`, `avian`, `serpentine`, `aquatic`). It never returns `others`.
-- The verdict is not stored in `task.json`: read it from the command's JSON output and write it into the asset state.
-- A file input adds an import task (price not published; it also normalizes scale): the step is paid (`paid: true`), the lock window says "tahmin yok". Verified with a free dry-run on 0.9.0: `make <glb> --then rig-check` plans `import` + `rig-check`.
-- Import only once. After a rig-check on a file, chain `rig` from that import task (`"input": {"task": "@<asset>-rig_check-vNN"}`; plain `@<name>` is the import, `@<name>-rig-check` the check) instead of the file, so the model is not imported and paid for twice.
-- tripo-cli 0.9.0 also has `tripo anim check <glb>`, which uploads the file and runs rig-check with no import task. `tripo_plan.py` does not build it, so the skill does not use it (hard rule 1: steps come from the planner).
-- `riggable: false`: stop and say why in one line. Usually a prop or the arms are fused to the body. Offer the image fix (A-pose, empty hands, prompt in `image-preflight.md` item 7) and a regeneration (counts toward the cap of 2). `rig_type=others` on rig v3.0 is untested for unriggable models.
+Then export (section 5) and run the local checks (sections 6-8) before spending anything on animations.
 
-## 4. rig (25 credits, plus the import when the input is a file)
+## 4. Animations (K9, B16)
 
-Step: `{"kind": "rig", "label": "<asset>-rig-vNN", "input": {"file": "export/<asset>.glb"}, "model": "v3.0", "params": {"rig_type": "<from rig-check>", "spec": "mixamo"}}`
+Ask every time a rig is done, once, with both routes and their cost. Suggested wording (Turkish):
 
-After a rig-check on the file, use `"input": {"task": "@<asset>-rig_check-vNN"}` (the import task) instead of the file: one import, not two.
+> Rig tamam. Animasyon nasıl olsun?
+> 1. Tripo: hazır kütüphane 0 kredi (idle, walk, run, jump, slash, shoot, hit, cheer ...), metinden hareket (Text to Motion) 20 kredi.
+> 2. Godot'da kendi ya da ücretsiz (Mixamo) kliplerini BoneMap ile uyarla: 0 kredi.
+> Hangisi, hangi animasyonlar?
 
-<!-- unverified -->
-```bash
-tripo make export/worker.glb --then "rig:model=v3.0;spec=mixamo;rig_type=biped" --name worker-rig-v01
-```
+### Studio presets (free)
 
-- `model`: `v3.0` (wire `v3.0-20260909`), the docs' recommendation for humanoids (B6). Since 0.10.0 an omitted rig model resolves after rig-check (quadruped `v2.5-20260210`, every other body `v3.0`); `tripo_plan.py` still requires an explicit model. `v2.5` is for creatures; `v1.0` is biped-only but carries the large preset library (section 6).
-- `rig_type`: copy rig-check's answer; never force another one.
-- `spec` (bone naming, applies to `biped` only): `tripo`, `mixamo`, `actorcore`, `unity`, `unreal`, `vrm`. Tripo's docs do not mention Godot. **Godot default: `mixamo`, to verify on the first paid run** (does Godot's BoneMap auto-map it?). Record the result as a lesson and in `profile.json` `pinned.rig_model`.
-- Output format: GLB (the default `out_format`), which Godot imports directly.
-- After the run: `python3 scripts/glbstat.py` (skins, joints, animations), then `qa.py` (`TOO_MANY_INFLUENCES`), then the Godot rig check (section 7).
+`Rig -> Animate`, filter `All`, search each name and click it; **wait until Retargeting finishes before the next click** (other presets are disabled meanwhile; the first can take a couple of minutes). Names confirmed in the library (vibe-gaming 1.3): `idle`, `walk`, `run`, `jump`, `jump_down`, `fall`, `box_01`, `box_02`, `box_03`, `front_kick_01`, `slash`, `shoot`, `hit_to_body_01`, `hit_to_head`, `defeat_02`, `cheer`.
 
-## 5. Tripo bone names
+- The name is only a label: `jump` has a long crouch before take-off, `jump_down` is a drop through the air, `fall` is tripping onto the ground, `defeat_02` is being knocked down. Attacks are slower than a game needs: trim or speed them up in Godot.
+- Tripo may rename clips on export (`defeat_02` -> `defeat_03`; a Text to Motion clip is named after the start of its description): match by the closest name.
 
-- With the `tripo` naming the prior rig had 27 joints and no animations: `tripo::Root`, `tripo::Spine_0`, `tripo::Head_0..2`, `tripo::1_Right_Limb_0..2` (arms), `tripo::0_*_Limb_0..3` (legs) and unnamed `bone_4`, `bone_8`, `bone_20..26`. This is neither Mixamo nor Godot humanoid naming.
+### Text to Motion (20) and Multi-Stage Motion
+
+- One motion per prompt, up to 10 s, written as "<name>: <who> <does what>" (e.g. "dodge: a small courier rolls forward on the ground and gets back up"). Reliable on the ground; a mid-air motion often comes out standing; seated poses come out wrong (keep a seated person's legs posed in code).
+- It appears under the AI Animation tab with a new title; after a new texture re-apply it from there (no credits).
+- Multi-Stage Motion blends actions into one clip (walk, then jump, then land).
+- A specific prop action (playing a guitar, holding a sandwich) is not something Tripo animations do: sandwich-truck's guitar clip came back as an "offer an open hand" gesture with hands 0.52-0.57 m apart, feet drifting 4.8 cm and a hand 8 cm inside the torso. Use Mixamo or hand keys for such clips.
+
+### Known limits (check every clip)
+
+- Tripo animations are the same for every body shape: on big heads, round bellies or thick clothes arms sink into the hips or chest and pass through the head. Measure arm-vertex penetration per frame against the T-pose (a winding-number test), not by eye; fix by turning the upper arm outward at the shoulder just enough, never when the hands are meant to touch the body.
+- "Stay in place" can leave the hips ahead of or behind the feet: centre the hips over the clip. Match walk/run playback speed to the real movement speed so feet do not slide.
+- Look for foot sliding, sinking feet and loop pops at the seam.
+
+## 5. Export of a rigged model
+
+`Export`: FBX carries skeleton and animations reliably; GLB works for Godot when `glbstat.py` shows the skin and the clips. `Export Skeleton` on (default on: read it), `Number of Animations` -> `Select All` (starts at 0 = none), `Animation stay in Place` on. Check the file kind (upright with an `Armature` root, or Z-up without: `studio-ui.md` section 7). The rig output may carry a stray helper mesh (`Icosphere*`): drop that object, keep the armature, skin and transforms.
+
+## 6. Head weights and accessories (from sandwich-truck, 41 characters)
+
+- **Auto-rigged heads stretch unless the head is rigid.** The first NPC passed every usual measure (65 bones, max 4 influences, normalised) yet only ~64% of the head parts' weight was on `Head`; in a run cycle with the torso leaning and the head level, the face stretched like rubber. Pose tests must include a torso lean with the head held level, or a run cycle. Rule: head parts (face, hair, hat, eyes, beard) carry at most 2% of their weight off `Head`; accessories below the head (scarf, collar, hood) carry no `Head` weight. Fix by binding head parts 100% to `Head` and moving accessories' Head/Neck weight to the top spine bone.
+- A head welded to the body in one island needs the check on the surface above a plane through the head joint, not per island.
+- Props the auto-rigger binds to the wrong limb (a shoulder bag on the thigh chain, keys on the knee) are made rigid on one bone (`Hips`, `Spine2`).
+- Ray-cast the idle pose from the game camera after weight fixes: collar faces bound to `Head` in front of neck skin bound to `Neck` showed as speckles.
+
+## 7. Bone names and the Godot BoneMap
+
+- Older CLI rigs with the `tripo` naming (not a Studio preset) the prior rig had 27 joints and no animations: `tripo::Root`, `tripo::Spine_0`, `tripo::Head_0..2`, `tripo::1_Right_Limb_0..2` (arms), `tripo::0_*_Limb_0..3` (legs) and unnamed `bone_4`, `bone_8`, `bone_20..26`. This is neither Mixamo nor Godot humanoid naming.
 - Godot renames `::` to `__` on import: game code refers to `tripo__1_Right_Limb_0`, not `tripo::1_Right_Limb_0`. Bone attachments and scripts must use the Godot spelling.
 - Mixamo naming has no root bone; Godot root motion needs one. Check `single_root` in the Godot rig check.
 
@@ -72,32 +89,6 @@ BoneMap for a `spec=tripo` biped onto `SkeletonProfileHumanoid` (Godot spelling;
 - Chest and UpperChest stay empty (optional in the profile); every required profile bone is mapped.
 - The hips rest on the ground, so Normalize Position Tracks scales hip position tracks by about 0: rotations retarget correctly, but hip bob and root motion from a clip are expected to be nearly flat (untested).
 
-## 6. Animation question (K9, B16)
-
-Ask every time a rig is done, once, with both routes and their cost. Suggested wording (Turkish):
-
-> Rig tamam. Animasyon nasıl olsun?
-> 1. Tripo retarget: animasyon başına 10 kredi, hazır listeden (idle, walk, run, jump, climb, dive, slash, shoot, hurt, fall, turn).
-> 2. Godot'da kendi ya da ücretsiz kliplerini BoneMap ile uyarla: 0 kredi.
-> Hangisi, hangi animasyonlar?
-
-- Presets for a v3.0 (or v2.5) rig: biped `preset:idle`, `preset:walk`, `preset:run`, `preset:dive`, `preset:climb`, `preset:jump`, `preset:slash`, `preset:shoot`, `preset:hurt`, `preset:fall`, `preset:turn`; creatures `preset:quadruped:walk`, `preset:hexapod:walk`, `preset:octopod:walk`, `preset:serpentine:march`, `preset:aquatic:march`. None are listed for `avian` or `others`.
-- The 101 `preset:biped:*` animations (emotes, dances, sports, combat) belong to rig `v1.0` only. Whether they work on a v3.0 rig is unknown: assume not. If the user needs them, the choice is made before the rig step.
-- The CLI does not validate preset names: a typo fails only on the server. Copy names from this list.
-
-### Tripo retarget (10 per animation)
-
-One animation per command (one paid step, one price per window; `--then` cannot carry a list):
-
-<!-- unverified -->
-```bash
-tripo make @worker-rig-v01-rig --then retarget:animation=preset:walk --name worker-retarget-v01
-```
-
-- The input must be the rig task (`@<label>-rig`), never a file (error 2012 otherwise).
-- `animate_in_place=true` when game code moves the character (no root motion).
-- Clip names, frame rate, looping and how several clips are packaged are not documented: inspect the first result with `glbstat.py` (`animations`) and record a lesson.
-
 ### Godot BoneMap retarget (0 credits)
 
 Godot 4 retargets humanoid clips through a `BoneMap` onto `SkeletonProfileHumanoid` in the scene importer (Advanced Import Settings, select the Skeleton3D, Retarget).
@@ -110,7 +101,7 @@ Godot 4 retargets humanoid clips through a `BoneMap` onto `SkeletonProfileHumano
 - Name looping clips with a `-loop` suffix (start or end of the clip name).
 - Godot's BoneMapper auto-mapping is editor-only: the headless check below cannot run it. A hand-written `BoneMap` resource does apply headless: set it in the GLB's `.import` `_subresources` under `"nodes": {"PATH:<path to Skeleton3D>": {"retarget/bone_map": Resource("res://<map>.tres"), "retarget/rest_fixer/fix_silhouette/enable": true}}` and run `godot --headless --import` (delete the cached import first: Godot does not reimport when only the map changed). The skeleton is renamed to `GeneralSkeleton` and its bones to profile names.
 
-## 7. Godot rig acceptance (headless, 0 credits)
+## 8. Godot rig acceptance (headless, 0 credits)
 
 ```
 python3 scripts/godot_place.py rig_accept <project> export/worker_rigged.glb
@@ -118,19 +109,20 @@ python3 scripts/godot_place.py rig_accept <project> export/worker_rigged.glb
 
 - Output: `skeletons`, `bones`, `single_root`, `max_influences`, `animations`, `bonemap_auto`, `verdict`, `reasons`.
 - `verdict: fail` (exit 5) when the skeleton count is not 1, the skeleton has more than one root bone, or a vertex has more than 4 influences.
-- `bonemap_auto` is a name heuristic against `SkeletonProfileHumanoid`, not the editor's BoneMapper. It is reported, never judged: a low count is not a failed rig. The prior `tripo::` rig maps 3 of 56 profile bones. Until the first paid rig run settles `spec`, retarget through the editor BoneMap path and look at the red bones there.
+- `bonemap_auto` is a name heuristic against `SkeletonProfileHumanoid`, not the editor's BoneMapper. It is reported, never judged: a low count is not a failed rig. A Mixamo-preset rig should map nearly every bone; the old `tripo::` rig mapped 3 of 56.
 - Textures are discarded for this check (embedded textures crash Godot 4.7.2 headless).
 
-## 8. Costs at a glance
+
+## 9. Costs at a glance (2026-12-05)
 
 | step | credits |
 |---|---|
-| rig-check | 0 on a task (+ import, unknown, for a file input) |
-| rig | 25 (+ import, unknown, for a file input) |
-| retarget | 10 per animation |
-| Smart UV after rig (keeps rig and animation) | 20 |
-| example: rig + idle + walk + run | 25 + 30 = 55 |
+| Auto Rig | 20 |
+| preset animation | 0 |
+| Text to Motion | 20 |
+| re-applying an animation after a new texture | 0 |
+| example: rig + idle + walk + run + one custom motion | 20 + 0 + 20 = 40 |
 
-## 9. Open until the first paid rig runs (record each as a lesson)
+## 10. Open (record each as a lesson when settled)
 
-A-pose vs T-pose on rig-check and rig; `spec=mixamo` (or another spec) against Godot's BoneMap (`spec=tripo` has the verified hand map in section 5, so mixamo is only worth its 25 credits for Mixamo clips); bone count, influences and scale of the v3.0 output; clip names and packaging of retarget output; the import price of a file input.
+GLB vs FBX export of a rigged Studio model in Godot 4 (skin, clip names, root); which export resolution keeps the `Armature` root; the Mixamo preset against Godot's BoneMapper auto-mapping on a Studio rig (expected to map fully: check the red bones once); Studio's bone count and influences.

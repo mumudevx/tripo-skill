@@ -48,7 +48,7 @@ Topology metrics run on a welded copy (Tripo splits vertices at every UV seam; t
 
 | code | measures | threshold key (current) | detection notes |
 |---|---|---|---|
-| `OVER_BUDGET` | triangles vs `--budget` | `over_budget_s1` 1.1, `over_budget_s0` 2.0 | the gap between the requested `face_limit` and the result is normal (B8) |
+| `OVER_BUDGET` | triangles vs `--budget` | `over_budget_s1` 1.1, `over_budget_s0` 2.0 | Studio's Faces counter shows quads on quad output (about 1.85 triangles each); compare triangles |
 | `NON_MANIFOLD` | edges shared by 3+ faces after the weld | `nonmanifold_edges_max` 0 | matters for rig, collision, LOD, baking; info, agent-eye: no labelled positive (57% of the corpus fires) |
 | `HOLES` | open (boundary) edges after the weld | `boundary_edges_max` 0 | a high `boundary_edges_raw` with few after the weld is just seams; info, agent-eye: no labelled positive (79% of the corpus fires) |
 | `LOOSE_PARTS` | separate pieces under `loose_tris_pct` 1.0% of the triangles each | `loose_parts_max` 0 | `islands` lists the 32 largest, `island_count` all; real separate parts (wheels, lids) are not defects: check on the sheet; info, agent-eye: jerry_can_g2's extra handles are fused, so it measures 0 |
@@ -95,8 +95,8 @@ Example:
 ```
 Ham model 17.430 üçgen (bütçe 15.000), arka yüzde ön detay kopyası olabilir. Kapı bu tarafta, ön -Y mi?
 | # | sorun | ciddiyet | A | B | öneri |
-| 1 | bütçe aşımı 1,16x | S1 | - | decimate v3.0 35 | B |
-| 2 | arka yüzde ön kopyası | info (ön onaylanana kadar geçici) | flatten_region (geometri düzelir, boya kalır) | retexture 10-30 | B |
+| 1 | bütçe aşımı 1,16x | S1 | - | Retopology 35 | B |
+| 2 | arka yüzde ön kopyası | info (ön onaylanana kadar geçici) | flatten_region (geometri düzelir, boya kalır) | yeniden doku 10 | B |
 Hangileri? (ör. "1A, 2B")
 ```
 
