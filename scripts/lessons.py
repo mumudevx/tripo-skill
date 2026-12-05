@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Project and general lessons (spec section 17).
 
-  lessons.py add --project P --title T --rule R --evidence E --cli V --model WIRE [--scope S]
+  lessons.py add --project P --title T --rule R --evidence E --cli SNAPSHOT --model MODEL [--scope S]
   lessons.py candidates --project P
   lessons.py promote --project P --id N --approved
-  lessons.py stale --cli V --model WIRE [--model WIRE ...] [--project P]
+  lessons.py stale --cli SNAPSHOT --model MODEL [--model MODEL ...] [--project P]
   every command also takes [--state FILE] [--general FILE]
 
 Files: <project>/.claude/tripo/lessons.md (written without asking: project scope, reversible) and
@@ -15,8 +15,8 @@ Block format (references/lessons-system.md):
   - rule: <one line>
   - evidence: <asset, task_id, date>
   - scope: project | general
-  - cli: <tripo-cli version>
-  - model: <wire model id>
+  - cli: <Studio snapshot, e.g. studio-2026-12, or any>
+  - model: <Studio model, e.g. P2.0, H3.5, or any>
   - confidence: <times confirmed>
   - status: active | promoted | needs_reverify
   - date: <YYYY-MM-DD, last confirmed>
@@ -30,8 +30,8 @@ candidates  active project lessons whose title and rule hold no game-specific te
           repeat (same title or rule) in another registered project's lessons.md.
 promote   refuses without --approved (exit 2); appends the lesson to general.md (or confirms the
           one with the same title there) and marks the project copy `promoted`.
-stale     marks active lessons tied to another tripo-cli version, or to another date of the same
-          model family (v3.1-20250101 vs v3.1-20260211), `needs_reverify` in general.md, every
+stale     marks active lessons tied to another Studio snapshot, or to another date of the same
+          model family (v3.1-20250101 vs v3.1-20260211; Studio H3.1 vs H3.5), `needs_reverify` in general.md, every
           registered project and --project. They are read as warnings until confirmed again.
 Output: one JSON line. Exit codes: see common.py.
 """
@@ -273,8 +273,13 @@ def cmd_promote(a) -> dict:
 
 
 def family(model: str) -> str:
+    """Model family: a dated API id (v3.1-20260211) -> v3.1; a Studio name (P2.0, H3.5) -> letter and
+    major (P2, H3), so a lesson on H3.1 becomes a warning once H3.5 is the model in use."""
     m = re.fullmatch(r"(.+)-\d{8}", model or "")
-    return m.group(1) if m else (model or "")
+    if m:
+        return m.group(1)
+    m = re.fullmatch(r"([A-Za-z])(\d+)\.\d+", model or "")
+    return f"{m.group(1).upper()}{m.group(2)}" if m else (model or "")
 
 
 def cmd_stale(a) -> dict:

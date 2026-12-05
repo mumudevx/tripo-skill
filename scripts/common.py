@@ -180,8 +180,7 @@ def gdignore_warnings(created: list) -> list:
 
 
 # ---------- <skill>/.state.json ----------
-# Shared by cli_watch.py (last_check, cli_version, golden_ok_for), log_asset.py (reads
-# cli_version) and lessons.py ("projects"). Always read-modify-write; never replace the whole file.
+# Used by lessons.py ("projects": the registered project roots). Always read-modify-write; never replace the whole file.
 
 STATE_FILE = SKILL_ROOT / ".state.json"
 

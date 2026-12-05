@@ -1,24 +1,26 @@
-# Generation planning: model, budget, texture, parts
+# Generation planning: route, budget, texture, parts
 
-When to read this: phase 4 (generation plan), after the image preflight passed or the user said "yine de gönder". Command syntax and prices are in `tripo-cli.md`.
+When to read this: phase 4 (generation plan), after the image preflight passed or the user said "yine de gönder". The UI steps are in `studio-ui.md`; image and prompt writing in `prompting.md`.
 
-The plan ends in one `tripo_plan.py` step whose dry-run is valid, shown to the user as a few Turkish lines (model, input, face budget decision, texture, price from the dry-run). Then the command runs and the lock window is the approval.
+The plan ends in one `studio_plan.py` step that prints `ok: true`, shown to the user as 2-4 Turkish lines (route and model, input, polycount and the triangles it should give, texture, estimate and balance). Then the agent sets the settings in Studio, reads them back, reads the price on the button, and clicks.
+
+Sources: Tripo's tutorials of 2026-11/12 (`_research/tripo-tutorials-2026-12.md`), the Tripo vibe-gaming playbook and its changelog, and the user's own runs (sandwich-truck, grime-does-pay, patina).
 
 ## 1. Inputs that decide the plan
 
 | input | where it comes from |
 |---|---|
 | asset class | the brief (`assets/<id>.json` `class`): `small_prop`, `large_prop`, `env_piece`, `weapon_held`, `npc`, `hero`, `vehicle` |
-| triangle budget | `profile.json` `budgets[class]` (defaults below; the profile may override any class) |
-| art style | `profile.json` `art_style` (low poly / stylized / realistic ...) |
+| triangle budget | `profile.json` `budgets[class]` (defaults below) |
+| art style | `profile.json` `art_style` |
 | PBR | `profile.json` `pbr` (default `false`) |
-| pinned models | `profile.json` `pinned.gen_model`, `texture_model`, `rig_model` |
-| references | 1 image, or 2 to 4 orthographic views, after `image-preflight.md` |
-| hard surface or round | from the reference: holes, thin plates, sharp panels = hard surface |
+| route defaults | `profile.json` `pinned` (`smart_mesh_model`, `hd_model`, `rig_skeleton`) |
+| references | 1 image, or 2 to 4 views, after `image-preflight.md` |
+| close camera | hero, held weapon, or anything the camera stays close to |
 | multi-part | movable or detachable parts seen in preflight (K7) |
 | will be rigged | class `npc`/`hero`, or the brief says so |
 
-Default LOD0 budgets (`scripts/data/budgets.json`, from `_research/game-polycount-lod.md` section 2a; starting points, not limits):
+Default LOD0 budgets (`scripts/data/budgets.json`; starting points, not limits):
 
 | class | mobile | pc |
 |---|---|---|
@@ -30,104 +32,114 @@ Default LOD0 budgets (`scripts/data/budgets.json`, from `_research/game-polycoun
 | hero | 10000 | 50000 |
 | vehicle | 15000 | 30000 |
 
-Count triangles, never "polys": with `quad=true`, `face_limit` counts quads and each quad is about 2 triangles.
+Budgets are triangles. Tripo's polygon counts on quad output are quads (about 1.85 triangles each). Set a budget from the closest camera shot and the number of copies on screen, then validate in the game (Tripo polycount guide): a prop seen dozens of times needs a lower count than the same prop in the player's hand.
 
-## 2. Input type and model
+## 2. Route: Smart Mesh or HD Model
 
-- One image: image-to-model. Two to four orthographic views: multiview-to-model. Prefer multiview: it costs the same on the H series (20/30) and leaves less of the hidden sides to chance. Single images produced a toothed mailbox lid, a pink inner wall and 2.5% slivers on a bicycle (0.8% with views).
-- Default model: `tripo-v3.1` (or the profile's `pinned.gen_model`). Always pass it with `--model`.
-- Low-poly art style: offer a comparison with prices, never a silent switch:
-  - `tripo-v3.1` + `smart_low_poly=true` + `face_limit` (30 from text, 40 from image): hand-made-style triangles, but measured over the limit (below);
-  - `tripo-p1` (40/50): clean triangles, stays under the limit, no quads or parts;
-  - `tripo-p2` (100/110): the only native-quad low poly, `face_limit` up to 50000 tris.
-- P1 is used in the prior projects only for far background pieces; every close-up antique part was v3.1.
-- `geometry_quality=detailed` and `texture_quality=extreme` are not used for game assets unless the user asks: they double the price and turn printed detail into lumps.
+Two different products, not two steps of one:
 
-## 3. Face budget decision (B8, B9)
-
-`face_limit` is a hint, not a cap. Measured on real outputs (`_research/prior-testset.md` section 3). **Re-verify the two `smart_low_poly` rows after 2026-12-01:** Tripo then runs `smart_low_poly` on retopology v3.0 (email 2026-11-02), so the overshoot may change; measure the first run and record a lesson:
-
-| request | result |
-|---|---|
-| v3.1 multiview + `smart_low_poly`, limit 8000 | 7445 to 12175 tris over 20 objects; one tool chest 17430 |
-| v3.1 + `smart_low_poly`, limit 10000 | 12367 (pedal car) |
-| v3.1 without `smart_low_poly`, and P1 | under the limit: 2834/4000, 5456/6000, 18476/20000, 7364/8000 |
-| no limit (v3.1) | 1.31 M to 1.93 M tris, 42 to 64 MB GLB |
-| decimate v3.0 + `smart_uv` | 0.69 to 1.02 x the target |
-| decimate v1.0 | the target within 2 faces, but no bake and a mismatched normal map that creases flat parts |
-| decimate v2.0 | 20000 requested, 29943 delivered |
+| route | model | what it gives | use it for |
+|---|---|---|---|
+| **Smart Mesh** (default) | P2.0 (P1.0 if P2.0 is not on the plan) | clean low-poly topology in seconds, quad or triangle, 500 to 25,000 quads / 50,000 tris, editable (Edit Mesh), 100 credits for 1-4 results | props, environment pieces, buildings, vehicles, NPCs, anything a game shows at normal distance, anything to be rigged at a low budget |
+| **HD Model** then **Retopo** | H3.5 (newest), H3.1 | dense, faithful detail (up to 5M tris), PBR at 4K, then Retopo to the budget keeps textures, PBR and pieces and bakes detail into the normal map | at most two heroes per game: the player's character or vehicle and the main enemy; organic, soft or sculptural forms (statues, rocks, plush, clay) |
 
 Rules:
 
-1. **Hard surface** (holes, thin plates, panels, slats): generate with no `face_limit`, then `decimate` with `model=v3.0`, `smart_uv=true` and `face_limit` = the budget (35). A generation-time limit made thin plates wavy.
-2. **Round, toy-like or organic props**: a generation-time `face_limit` is acceptable.
-3. The profile may override rule 1 per art style.
-4. Never `decimate` v2.0 (or a `decimate` without `model`, which is v2.0) when the budget matters.
-5. After every generation, measure: `python3 scripts/glbstat.py <model.glb>` gives `tris`; `qa.py --budget <N>` reports `OVER_BUDGET` (info above 1.0 x, S1 above 1.1 x, S0 above 2 x). Report the gap between requested and measured triangles in the QA summary.
-6. Decimate before `uv` (Smart UV accepts at most 80000 triangles) and before rig (skinning happens on the final mesh, B18).
-7. LODs: spend credits on LOD0 only. Godot builds LODs on import (`meshes/generate_lods`, each step about half the triangles). The bundled tripo-cli `examples/game-asset.md` LOD recipe is wrong: it chains `@last`, so each LOD decimates the previous LOD instead of the source, and every LOD costs 30 to 35. Build LODs locally or let Godot do it.
+1. Default to **Smart Mesh P2.0**. In the user's Red Scarf comparison P-series gave clean hard edges, H-series softer surfaces; sandwich-truck made 30+ street models with P2.0 at 6,000-20,000 quads, most "good" or "very good" on the first try.
+2. **Hero**: HD Model (H3.5, Ultra Mesh Quality on, polycount about 200,000, Texture 4K, PBR on), then Retopo to the budget. Reduced to 5-9% of its triangles a hero looked the same as the full version up close and in the game (vibe-gaming changelog 1.1). Auto Rig refuses a person above about 100,000 triangles, so a hero person is rigged only after Retopo.
+3. **Soft, rounded people or creatures** (clay, plush, chubby toy style): HD H3.1/H3.5 can look better than Smart Mesh; everything else stays the same (retopo to budget).
+4. **Low-poly art style**: Smart Mesh P2.0 Triangle at the budget, or Quad for later editing; P1.0 only for far background pieces.
+5. **Text input** only for quick look exploration; production assets start from an approved reference image (`prompting.md`). A text prompt that names a scene ("next to a horse in a forest") makes several fused objects.
 
-## 4. Texture
+## 3. Polycount on the Smart Mesh route
 
-- Default: `texture_version=v3.5`, `delight=true` (removes lighting baked into the reference; v3.5 only), `texture_quality=standard`; `detailed` (+10) for hero and large props seen up close.
-- `delight=false` only for deliberately painted shading (hand-painted style).
-- PBR is opt-in since 0.9.0. With `profile.pbr = false` send nothing (one base colour image); with `true` send `-p pbr=true` (base colour + metallic/roughness + normal maps). Prior projects: GRIME `pbr=false` (one JPEG, 1.5 to 3 MB raw, 1K after cleanup); PATINA PBR on (Color JPG, NormalGL PNG, ORM JPG, 1.3 to 5.6 MB).
-- Colour drift: GRIME measured about 25% saturation loss against the concepts; QA's `PALETTE_DRIFT` measures it when `--ref-palette` is given.
+- Studio's minimum is 500 (it silently raises lower values). A budget under ~1,000 triangles needs Triangle topology at 500 or a local decimate.
+- Quad topology: polycount = budget / 1.85, rounded (`studio_plan.py` does this from `budget_tris`). Measured exports: 6,000 quads -> 12,000-12,800 tris; 10,000 -> 18,000-21,900; 20,000 -> 37,000-40,000.
+- Triangle topology: polycount = budget. Quad output is the editable choice (loop cuts, symmetry, Edit Mesh, clean LODs); triangle output is final.
+- **Number of Generation 4 costs the same as 1.** For a new kind of asset, spread four polycounts across a range (e.g. 4K, 5K, 7K, 9K) with `Customize Poly Counts`, keep the winner and reuse that count for the family (the P2.0 character tutorial: 7K won among 5K-9K for a stylized head). For a known kind, four at the same count give four shape variants to choose from.
+- After every generation measure (`glbstat.py` `tris`) and report requested vs measured. `qa.py --budget` reports `OVER_BUDGET`.
+- LODs: spend credits on LOD0 only; Godot builds LODs on import, or decimate locally.
 
-## 5. One piece or parts (K7, K16)
+## 4. Local flaw or wrong shape
 
-Ask once, only for objects with movable or detachable parts (doors, lids, wheels, drawers), and show both prices in the same message:
-
-| route | how | credits (image input, H3.1) |
+| what is wrong | fix | cost |
 |---|---|---|
-| one piece | normal generation; Blender `separate_parts` later if needed | 30 to 40 |
-| parts at generation | `generate_parts=true` with `texture=false`, `pbr=false` (untextured), then a `texture` step | 20 + 20 = 40, then 10 to 30 for texture |
-| one piece, split by Tripo | normal generation, then `segment` (v2.0, price unknown; v1.0 was 40 and retires 2026-12-01), or `smartsegment` on a file (55) | 30 to 40 + unknown or 55 |
+| a hole, a broken bow, a fused small part, one bad region | **Edit Mesh**: box the region with some healthy surface around it, Retry Selection; check the seam | local (price not measured) |
+| a missing or wrong part (no wheels, lock on the side) | fix the prompt or image (name the part, its count and position), then regenerate | a regeneration |
+| the overall shape is wrong (proportions, a three-quarter look, a copied back) | fix the image or views first; a new generation from the same image repeats the defect | a regeneration |
+| over budget | Retopology to the budget, or a local decimate (Blender, free) | 35, or 0 |
+| holes or non-manifold edges after everything | Blender (free) first; Studio `Auto Fix` (3D Print panel, 10, once per model) | 0 or 10 |
 
-- Parts come only from Tripo (`generate_parts`, `segment`, `smartsegment`). Never one image and one generation per part: in PATINA such parts did not fit together and did not look like one family (K16, the seed lesson in `lessons/general.md`).
-- `generate_parts` cannot be combined with `smart_low_poly` (rejected); with `quad=true` the parts come out as triangles.
-- Per-part pivots (hinge, hub, grip) are set locally (`separate_parts` gives each part a bottom-centre pivot; adjust in Blender if a hinge is needed).
+Do Edit Mesh before Smart UV and texture: regional regeneration can move nearby geometry and a later texture must be made again. Re-roll cap: 2 regenerations per asset (B11).
 
-Example question (Turkish, one line plus prices): "Kapak ayrı parça olsun mu? Tek parça: 40 kredi. Parçalı (generate_parts + doku): 40 + 20 kredi."
+## 5. UVs
 
-## 6. Image pre-steps (paid, optional)
+- Smart Mesh output has usable UVs. Run **Smart UV** when the texture will be repainted, tiled or reskinned (variants, decals, trim sheets): large structure-aligned islands, three more layouts are free retries, pick by Utilization and by whole panels staying whole.
+- Smart UV and Retopo change UVs: generate the texture after them, never before.
+- Any later UV change in a DCC: duplicate the model first, the Tripo texture is bound to the original UVs.
 
-When only one image exists or a view is broken: `image_to_multiview` (10) or `edit_multiview` (5 per view). Offer the free fix in the user's image tool first (`image-preflight.md`), and mention these only as the paid alternative.
+## 6. Texture
 
-## 7. Characters and anything to be rigged
+- **Resolution: generate at 2K**, export 2K (or 1K for small props, chosen at export). 8K only as a repaint source for a hero, never shipped: it costs about 16x the memory of 2K for no visible gain at game distance.
+- **Remove Lighting is one decision per project**, stored as a project lesson after the first asset and applied to every asset in the same scene. On: textures react to the game's lights (a PBR scene with its own day/night light); sandwich-truck uses it on. Off: keeps the reference's painted shading (hand-painted style) and keeps undersides dark; Tripo's playbook keeps it off for every model so a scene is shaded evenly. Mixing on and off in one scene looks uneven (a rock lost its dark underside and looked grey beside the other props). `studio_plan.py` refuses a texture step without an explicit value.
+- For a hand-painted hero both versions can be kept: the Remove Lighting pass as the flat base, the other for detail it washed out (P2.0 character tutorial).
+- **PBR**: opt-in by `profile.pbr` or for heroes. Generate PBR from the accepted base colour; it adds normal, roughness and metallic. A face that shines metallic in the engine: drop the metallic map. Keep every map a model comes with when importing.
+- **Texture Edit** for local defects (a smear, colour spill, an unresolved patch): it paints only the side facing the camera; turn the view first. It is a patch tool, not a repaint.
+- **A texture prompt repaints the whole model**: describe the whole object with every colour, never "the same but red". A one-colour prop is tinted in code or by `base_color_adjust`, not retextured.
+- **Styles** (Create Your Own Texture Style, 25 each): a style can change UVs; a hero style comes without the metal-rough map (Generate PBR again, 5). Export each style as `<id>_<style>` and compare its UVs with the default file.
+- Hidden faces (interiors, undersides, the inside of an opening lid) come out least resolved: plan a Texture Edit or a local repaint when the player will see them.
 
-- The reference must pass the A-pose check before generation (`image-preflight.md` item 7): arms about 40 degrees from the body, elbows slightly bent, hands open and empty, legs slightly apart, clear gaps. The default is A-pose (B6); Tripo's docs suggest a T-pose, and the comparison is a first-paid-run lesson.
-- Held props are separate models attached in the engine.
-- Plan the rig steps after generation and all fixes (`rigging.md`); the free `rig-check` runs on the final mesh.
+## 7. One piece or parts (K7, K16)
 
-## 8. Never at generation time
+Ask once, only for objects with movable or detachable parts (doors, lids, wheels, drawers), with both prices in the same message:
 
-`orientation`, `export_orientation`, `auto_size`: direction, scale and pivot are set locally from the placeholder (`normalize.py`, `godot.md`). `export_orientation` on a generation step is not inherited by later steps and gives a silently mis-oriented result. `tripo_plan.py` drops all three.
+| route | how | credits |
+|---|---|---|
+| one piece | Smart Mesh, then split in Blender (`separate_parts`) and set pivots | 100 + 10 |
+| one piece, split by Tripo | generation, then Segment (Balance first, merge over-split pieces) and Fill Parts (AI Completion) | 100 + 10 + segment (not measured) |
+| parts at generation | HD Model, Generate in Parts (Simple), Polycount at least 10,000, then Segment -> Fill Parts, texture, Retopo | 150 + texture + 35 |
 
-## 9. Re-rolls and files
+- Parts come only from Tripo or from splitting one model, never one image and one generation per part (K16, lesson L1): such parts do not fit together or look like one family.
+- Expect pieces named `tripo_part_N`, not one per listed part; small neighbours merge. Keep a parts list to 6 or fewer. A split model costs about 1.5x its budget in triangles after gap filling.
+- Write the image so each part has its own main colour and a gap between parts (`prompting.md`).
+- Pivots (hinge, hub, grip) are set locally: a lid's origin goes on its rear hinge axis, not its bottom centre.
 
-- Re-roll cap: 2 regenerations per asset (B11). When the defect comes from the image (three-quarter view, copied back, fused prop), fix the image first; a new generation from the same image repeats the defect.
-- Folder layout per asset (under `profile.json` `paths.art_source`, a git-ignored tree with a `.gdignore`):
+## 8. Characters and anything to be rigged
+
+- Pose: the reference passes `image-preflight.md` item 7 (A-pose at about 40 degrees or T-pose, empty hands, clear gaps, nothing loose that flaps: scarves, capes, long hair, bandana tails). Held props and weapons are separate models.
+- **Split for detail**: generating the head on its own (Head Extraction template, its own polycount and texture) keeps far more face detail than a full-body pass, at the cost of assembly. Use it for heroes the camera sees up close; NPCs stay one piece.
+- Rig and animations come after generation and every geometry fix (`rigging.md`).
+
+## 9. Image pre-steps in Studio (paid, optional)
+
+When the user has no reference: Generate Image (about 10) with the prompt rules, then Edit Image to clean the background, lighting or a floating piece, and Generate Multi-View for the side and back. Check every generated view against the others before the model step: generated views are inferred and can change leg counts, thickness, colours or part counts. The user's own image tool (free) comes first; mention these as the paid alternative.
+
+## 10. Never at generation time
+
+Direction, scale and pivot are set locally from the placeholder (`normalize.py`, `godot.md`). Tripo normalises every model to its own unit scale and does not know the object's real size; never try to fix size or facing in Studio.
+
+## 11. Files and labels
 
 ```
 <art_source>/<kind>/<id>/
-  refs/                 reference images (inputs, hashed into provenance.json)
-  raw/<label>/          untouched Tripo output, frozen (run tripo from here)
+  refs/                 reference images (hashed into provenance.json)
+  raw/<label>/          the exported file, frozen and read-only
   work/vNN.blend        editable source, one per fix-recipe run (+ vNN.glb, export.sh)
   fixes/<id>.recipe.json
-  qa/raw/, qa/vNN/      qa.json, sheet.png, report.md (raw output, work/vNN: same vNN)
+  qa/raw/, qa/vNN/      qa.json, sheet.png, report.md
   export/               the GLB that goes to Godot
 ```
 
-- Labels: `<asset>-<kind>-vNN` (`crate-generate-v01`, `crate-decimate-v01`). Bump `vNN` for every new paid attempt.
-- State: after the plan, `asset_state.py update <project> <id> --phase plan --append chain=<entry>` with `{"label", "task_id": null, "kind", "model", "credits": null, "status": "planned", "params"}`; after the run, `--chain-update <label>=<json>` with `task_id`, `credits` and `status`.
+- Labels: `<asset>-<kind>-vNN` (`crate-smart_mesh-v01`, `crate-texture-v01`, `crate-export-v01`). Bump `vNN` for every new paid attempt.
+- State: after the plan, `asset_state.py update <project> <id> --phase plan --append chain=<entry>` with `{"label", "task_id": null, "kind", "model", "credits": null, "status": "planned", "params"}`; after the step, `--chain-update <label>=<json>` with `task_id` (the Studio model uuid), `credits` (balance before - after) and `status`.
 
-## 10. Worked plans (prices from 0.9.0 dry-run estimates and the price table)
+## 12. Worked plans (2026-12-05 prices)
 
 | asset | plan | credits |
 |---|---|---|
-| hard-surface large prop, 3 views, PC | v3.1 multiview, v3.5 + delight, standard texture, no limit; then decimate v3.0 + smart_uv to 15000 | 30 + 35 = 65 |
-| round small prop, 1 image, mobile | v3.1 image, v3.5 + delight, `face_limit=800`; measure | 30 |
-| low-poly stylized prop, P1 | `--model tripo-p1`, `face_limit=3000`, textured image input | 50 |
-| hero prop, detailed texture | v3.1 multiview, `texture_quality=detailed` | 40 |
-| rigged NPC, A-pose views | v3.1 multiview (30), Blender fixes and decimate locally or v3.0 (35), rig-check (0), rig (25 + unknown import), animations 10 each | 55 to 90 + animations |
+| hard-surface large prop, 4 views, PC 15,000 | Smart Mesh P2.0 Quad 8,000, 4 generations, multiview; texture 2K | 100 + 10 = 110 |
+| small prop, 1 image, mobile 800 | Smart Mesh P2.0 Triangle 800, 4 generations; texture 2K, export 1K | 110 |
+| new prop family, unknown budget | Smart Mesh P2.0 Quad, Customize Poly Counts 3K/5K/7K/9K; keep the winner for the family | 110 |
+| chest with an opening lid, close camera | P2.0 Quad 7,000 from a multiview with the lid half open; Edit Mesh for holes; Smart UV; texture 2K; split lid locally, pivot on the hinge | 110 + edit + UV |
+| hero character | HD H3.5 Ultra 200,000, Texture 4K + PBR; Retopo Triangle to the budget; Auto Rig; animations | 150 + 35 + 20 + presets (0) |
+| rigged NPC | Smart Mesh P2.0 from an A-pose image at the budget; texture 2K; Auto Rig (Mixamo); presets | 110 + 20 |

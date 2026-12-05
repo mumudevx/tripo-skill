@@ -99,14 +99,14 @@ class LogAsset(unittest.TestCase):
         prov_path = proj / "art_source" / "small_prop" / "crate" / "provenance.json"
         self.assertEqual(Path(out["provenance"]).resolve(), prov_path.resolve())
         prov = json.loads(prov_path.read_text())
-        self.assertEqual(prov["cli_version"], "0.9.0")
+        self.assertIn(prov["tool_version"], ("web", "studio-2026-12"))
         self.assertEqual(prov["models"], ["v3.1-20260211", "v3.0-20250812"])
         self.assertEqual([(t["task_id"], t["credits"]) for t in prov["tasks"]], [("t-111", 20), ("t-222", 10)])
         sha = hashlib.sha256(b"\x89PNG fake reference").hexdigest()
         self.assertEqual(prov["inputs"][0]["sha256"], sha)
         self.assertEqual([e["op"] for e in prov["human_edits"]], ["remove_ground_slab", "normalize"])
         self.assertTrue(prov["license"])
-        self.assertIn("tripo-cli 0.9.0", prov["tools"])
+        self.assertIn(f"Tripo Studio ({prov['tool_version']})", prov["tools"])
         return prov
 
     def test_log_grime_format(self):
@@ -115,7 +115,7 @@ class LogAsset(unittest.TestCase):
         asset = self.asset(proj)
         before_text = (proj / "docs" / "asset_log.md").read_text()
         before = table_rows(before_text, "id")
-        code, out = run(LOG, proj, asset, "--cli-version", "0.9.0")
+        code, out = run(LOG, proj, asset, "--tool-version", "studio-2026-12")
         self.assertEqual(code, 0, out)
         after_text = (proj / "docs" / "asset_log.md").read_text()
         after = table_rows(after_text, "id")
@@ -140,7 +140,7 @@ class LogAsset(unittest.TestCase):
         asset = self.asset(proj)
         before_text = (proj / "docs" / "asset_log.md").read_text()
         before = table_rows(before_text, "asset_path")
-        code, out = run(LOG, proj, asset, "--cli-version", "0.9.0")
+        code, out = run(LOG, proj, asset, "--tool-version", "studio-2026-12")
         self.assertEqual(code, 0, out)
         after_text = (proj / "docs" / "asset_log.md").read_text()
         after = table_rows(after_text, "asset_path")
@@ -155,12 +155,12 @@ class LogAsset(unittest.TestCase):
     def test_log_none_needs_create(self):
         proj = self.project()
         asset = self.asset(proj, recipe=False)
-        code, out = run(LOG, proj, asset, "--cli-version", "0.9.0")
+        code, out = run(LOG, proj, asset, "--tool-version", "studio-2026-12")
         self.assertEqual(code, 5, out)
         self.assertTrue(out.get("create_needed"))
         self.assertFalse((proj / "docs" / "asset_log.md").exists())
         self.assertFalse((proj / "art_source" / "small_prop" / "crate" / "provenance.json").exists())
-        code, out = run(LOG, proj, asset, "--cli-version", "0.9.0", "--create")
+        code, out = run(LOG, proj, asset, "--tool-version", "studio-2026-12", "--create")
         self.assertEqual(code, 0, out)
         text = (proj / "docs" / "asset_log.md").read_text()
         self.assertIn("| asset_path | source_tool | plan/license | generation_date | prompt_ref | human_edited | notes |", text)
@@ -170,7 +170,7 @@ class LogAsset(unittest.TestCase):
         # the next asset still logs although the profile says none: the new file has the patina columns
         code, out = run(SCRIPTS / "asset_state.py", "new", proj, "barrel", "--class", "small_prop")
         self.assertEqual(code, 0, out)
-        code, out = run(LOG, proj, out["path"], "--cli-version", "0.9.0")
+        code, out = run(LOG, proj, out["path"], "--tool-version", "studio-2026-12")
         self.assertEqual(code, 0, out)
         self.assertEqual(out["format"], "patina")
         self.assertFalse(out["already_logged"])
@@ -181,12 +181,12 @@ class LogAsset(unittest.TestCase):
     def test_log_rerun_is_idempotent(self):
         proj = self.project()
         asset = self.asset(proj, recipe=False)
-        code, out = run(LOG, proj, asset, "--cli-version", "0.9.0", "--create")
+        code, out = run(LOG, proj, asset, "--tool-version", "studio-2026-12", "--create")
         self.assertEqual(code, 0, out)
         self.assertFalse(out["already_logged"])
         log = proj / "docs" / "asset_log.md"
         before = log.read_text()
-        code, again = run(LOG, proj, asset, "--cli-version", "0.9.0")  # a resumed session
+        code, again = run(LOG, proj, asset, "--tool-version", "studio-2026-12")  # a resumed session
         self.assertEqual(code, 0, again)
         self.assertTrue(again["already_logged"])
         self.assertEqual(again["row"], out["row"])
@@ -208,7 +208,7 @@ class LogAsset(unittest.TestCase):
                         "--append", "chain=" + json.dumps(entry))
         self.assertEqual(code, 0, out)
         asset = Path(out["path"])
-        code, out = run(LOG, proj, asset, "--cli-version", "0.9.0", "--create")
+        code, out = run(LOG, proj, asset, "--tool-version", "studio-2026-12", "--create")
         self.assertEqual(code, 0, out)
         prov = json.loads(Path(out["provenance"]).read_text())
         (task,) = prov["tasks"]
@@ -222,7 +222,7 @@ class LogAsset(unittest.TestCase):
         self.assertEqual(prov["models"], [])
         self.assertEqual(prov["generator"], "Tripo (user-supplied raw, outside this skill)")
         self.assertIn("Tripo (user-supplied raw, outside this skill)", prov["tools"])
-        self.assertNotIn("tripo-cli 0.9.0", prov["tools"])  # this session's CLI made nothing
+        self.assertNotIn("Tripo Studio (studio-2026-12)", prov["tools"])  # this session's CLI made nothing
         self.assertEqual(prov["license"], "Tripo output supplied by the owner; plan and licence unknown "
                                           "— owner to confirm")
         self.assertEqual(prov["license_source"], "default")
@@ -232,14 +232,14 @@ class LogAsset(unittest.TestCase):
         self.assertIn("licence unknown", row[2])
         self.assertIn("user-supplied", row[6])
         # a rerun adds no second row
-        code, again = run(LOG, proj, asset, "--cli-version", "0.9.0")
+        code, again = run(LOG, proj, asset, "--tool-version", "studio-2026-12")
         self.assertEqual(code, 0, again)
         self.assertTrue(again["already_logged"])
         rows = table_rows((proj / "docs" / "asset_log.md").read_text(), "asset_path")
         self.assertEqual(sum(len(r) for r in rows.values()), 1)
         # the frozen copy must exist: provenance hashes it
         raw.unlink()
-        code, out = run(LOG, proj, asset, "--cli-version", "0.9.0")
+        code, out = run(LOG, proj, asset, "--tool-version", "studio-2026-12")
         self.assertEqual(code, 3, out)
         self.assertIn("tool_chest_g3.glb", out["error"])
 
@@ -247,25 +247,24 @@ class LogAsset(unittest.TestCase):
         proj = self.project(PATINA_LOG if PATINA_LOG.exists() else None, fmt="patina" if PATINA_LOG.exists() else "none")
         asset = self.asset(proj, recipe=False)
         (proj / "art_source" / "small_prop" / "crate" / "refs" / "front.png").unlink()
-        code, out = run(LOG, proj, asset, "--cli-version", "0.9.0", "--create")
+        code, out = run(LOG, proj, asset, "--tool-version", "studio-2026-12", "--create")
         self.assertEqual(code, 3, out)
         self.assertIn("front.png", out["error"])
 
-    def test_log_cli_version_from_state(self):
+    def test_log_tool_version_default(self):
         proj = self.project()
         asset = self.asset(proj, recipe=False)
-        state = self.tmp / "state.json"
-        state.write_text(json.dumps({"cli_version": "0.9.1"}))
-        code, out = run(LOG, proj, asset, "--state", state, "--create")
+        code, out = run(LOG, proj, asset, "--create")
         self.assertEqual(code, 0, out)
         prov = json.loads(Path(out["provenance"]).read_text())
-        self.assertEqual((prov["cli_version"], prov["cli_version_source"]), ("0.9.1", "state"))
+        self.assertEqual((prov["tool_version"], prov["tool_version_source"]), ("web", "default"))
+        self.assertIn("Tripo Studio (web)", prov["tools"])
 
     def test_log_missing_art_source(self):
         proj = make_project(self.tmp / "game2", paths={"models": "assets/models", "art_source": None})
         code, out = run(SCRIPTS / "asset_state.py", "new", proj, "crate", "--class", "small_prop")
         self.assertEqual(code, 0, out)
-        code, out = run(LOG, proj, out["path"], "--cli-version", "0.9.0", "--create")
+        code, out = run(LOG, proj, out["path"], "--tool-version", "studio-2026-12", "--create")
         self.assertEqual(code, 3, out)
         self.assertIn("paths.art_source", out["error"])
 

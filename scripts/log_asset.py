@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Provenance record and project asset_log row for one finished asset (spec B14).
 
-  log_asset.py <project> <asset.json> [--create] [--license TEXT] [--cli-version V] [--state FILE]
+  log_asset.py <project> <asset.json> [--create] [--license TEXT] [--tool-version V]
                [--glb FILE] [--asset-path REL] [--kind K] [--notes TEXT] [--date YYYY-MM-DD]
 
-Writes <art_source>/<kind>/<id>/provenance.json (schema provenance/1): tools, tripo-cli version,
-wire model ids, Tripo tasks with credits, sha256 of every input reference (and of --glb, the
+Writes <art_source>/<kind>/<id>/provenance.json (schema provenance/1): tools, the Tripo Studio
+snapshot, Studio model names (P2.0, H3.5), Tripo tasks with credits, sha256 of every input reference (and of --glb, the
 shipped model, when given), human edits (the ops of the asset's fix recipe) and the licence text.
 `tasks` holds every chain entry that has a `source` or a `task_id`. A user-supplied raw result
 (chain entry "source": "user-supplied", made outside this skill) is recorded with the sha256 and
@@ -22,8 +22,8 @@ asset_path), no second row is added; provenance.json is refreshed and the output
 "already_logged": true.
 
 kind: --kind, else brief.kind, else the asset class (the same folder the raw files use).
-CLI version: --cli-version, else <skill>/.state.json cli_version (cli_watch.py), else the
-profile's pinned.cli; the source is recorded. Licence: --license, else a Tripo default text
+Tool version: --tool-version (e.g. "2026-12", the Studio UI snapshot the steps followed), else
+"web"; the source is recorded. Licence: --license, else a Tripo default text
 that tells the owner to confirm the terms (profile/1 has no licence key). When no chain entry has
 a task_id (only user-supplied raws), the default says the plan and licence are unknown.
 Missing inputs (a ref, the recipe, a user-supplied raw file, paths.art_source) stop the script
@@ -156,13 +156,10 @@ def task_text(t: dict) -> str:
     return f"{t['kind']} {t['model'] or '-'} task {t['task_id']} ({t['credits']} credits)"
 
 
-def cli_version(a, profile):
-    if a.cli_version:
-        return a.cli_version, "arg"
-    state = common.state_read(a.state).get("cli_version")
-    if state:
-        return state, "state"
-    return profile["pinned"]["cli"], "profile"
+def tool_version(a, profile):
+    if a.tool_version:
+        return a.tool_version, "arg"
+    return "web", "default"
 
 
 def build(a, root: Path, profile: dict, asset: dict) -> dict:
@@ -184,14 +181,14 @@ def build(a, root: Path, profile: dict, asset: dict) -> dict:
             raise LogError(common.EXIT_NOT_FOUND, f"model not found: {a.glb}")
         output = {"path": rel_or_abs(root, glb), "sha256": sha256_of(glb), "bytes": glb.stat().st_size}
     edits = load_recipe(root, asset)
-    version, version_src = cli_version(a, profile)
+    version, version_src = tool_version(a, profile)
     asset_dir = root / art / kind / asset["id"]
     tasks = [task_record(root, asset_dir, e) for e in asset.get("chain", [])
              if e.get("source") or e.get("task_id")]
     models = list(dict.fromkeys(t["model"] for t in tasks if t["model"]))
     by_skill = [t for t in tasks if t.get("source") != "user-supplied"]
     user = [t for t in tasks if t.get("source") == "user-supplied"]
-    tools = (([f"tripo-cli {version}"] if by_skill or not user else [])
+    tools = (([f"Tripo Studio ({version})"] if by_skill or not user else [])
              + ([GENERATOR_USER] if user else [])
              + (["Blender (fix recipe)"] if edits else []))
     if a.license:
@@ -199,13 +196,13 @@ def build(a, root: Path, profile: dict, asset: dict) -> dict:
     elif not any(t.get("task_id") for t in tasks):
         license_text = LICENSE_UNKNOWN
     else:
-        license_text = (f"Tripo paid credits (tripo-cli {version}); commercial use per the Tripo terms "
+        license_text = (f"Tripo Studio paid credits ({version}); commercial use per the Tripo terms "
                         f"at generation time; owner to confirm")
     today = a.date or date.today().isoformat()
     prov_path = asset_dir / "provenance.json"
     return {"schema": SCHEMA, "id": asset["id"], "class": asset["class"], "kind": kind, "date": today,
-            "tools": tools, "generator": GENERATOR_USER if user else None, "cli_version": version,
-            "cli_version_source": version_src, "models": models,
+            "tools": tools, "generator": GENERATOR_USER if user else None, "tool_version": version,
+            "tool_version_source": version_src, "models": models,
             "tasks": tasks, "credits_total": sum(t["credits"] or 0 for t in tasks), "inputs": inputs,
             "output": output, "prompt": (asset.get("brief") or {}).get("prompt"),
             "human_edits": edits, "recipe": asset.get("recipe"), "license": license_text,
@@ -223,7 +220,7 @@ def row_for(fmt: str, prov: dict, root: Path, asset_path: str, notes: str) -> li
         if user and not by_skill:
             tool = GENERATOR_USER + (f", {' → '.join(prov['models'])}" if prov["models"] else "")
         else:
-            tool = "Tripo " + " → ".join(prov["models"] or ["?"]) + f" (tripo-cli {prov['cli_version']})"
+            tool = "Tripo " + " → ".join(prov["models"] or ["?"]) + f" (Tripo Studio {prov['tool_version']})"
             if user:
                 tool += f" + {GENERATOR_USER}"
         if ops:
@@ -235,7 +232,7 @@ def row_for(fmt: str, prov: dict, root: Path, asset_path: str, notes: str) -> li
         cells = [prov["id"], prov["class"], tool, prov["date"], source or "-", prov["license"], extra]
     else:
         steps = ", ".join(f"`{t['model']}` ({t['kind']})" for t in prov["tasks"] if t["model"])
-        base = GENERATOR_USER if user and not by_skill else f"Tripo CLI {prov['cli_version']}"
+        base = GENERATOR_USER if user and not by_skill else f"Tripo Studio {prov['tool_version']}"
         if user and by_skill:
             base += f" + {GENERATOR_USER}"
         tool = base + (f", {steps}" if steps else "")
@@ -322,8 +319,7 @@ def main(argv) -> int:
     p.add_argument("asset")
     p.add_argument("--create", action="store_true", help="start docs/asset_log.md when the project has none")
     p.add_argument("--license")
-    p.add_argument("--cli-version")
-    p.add_argument("--state", help="skill state file (default <skill>/.state.json)")
+    p.add_argument("--tool-version", help="Tripo Studio snapshot the steps followed, e.g. 2026-12")
     p.add_argument("--glb", help="the shipped model, hashed into provenance")
     p.add_argument("--asset-path", help="model path for the patina asset_path column (default: profile naming)")
     p.add_argument("--kind")

@@ -10,7 +10,8 @@ from pathlib import Path
 from tests.util import SCRIPTS, skip_if_missing, tmpdir
 
 import common  # noqa: E402  (tests.util puts scripts/ on sys.path)
-import tripo_plan  # noqa: E402
+import asset_state  # noqa: E402
+import studio_plan  # noqa: E402
 
 PROFILE_CLI = str(SCRIPTS / "profile.py")
 ASSET_CLI = str(SCRIPTS / "asset_state.py")
@@ -130,7 +131,8 @@ class DetectTests(Base):
         for key in ("platforms", "art_style", "paths.art_source", "paths.models"):
             self.assertIn(key, out["unknown"])
         self.assertNotIn("asset_log_format", out["unknown"])
-        self.assertEqual(prof["pinned"]["cli"], "0.9.0")
+        self.assertEqual(prof["pinned"]["smart_mesh_model"], "P2.0")
+        self.assertEqual(prof["credits"], {"approval": "per_step", "cap_per_task": None})
         self.assertFalse(prof["pbr"])
 
     def test_art_source_needs_gdignore(self):
@@ -210,7 +212,8 @@ class InitTests(Base):
         for bad in ({"platforms": ["toaster"]}, {"asset_log_format": "csv"},
                     {"placement_mode": "magic"}, {"pbr": "yes"}, {"budgets": {"hero": "many"}},
                     {"game_camera": {"yaw": 1}}, {"schema": "profile/2"}, {"nonsense": 1},
-                    {"pinned": {"cli": 9}}):
+                    {"pinned": {"hd_model": 9}}, {"credits": {"approval": "always"}},
+                    {"credits": {"approval": "standing"}}, {"credits": {"cap_per_task": 0}}):
             code, out, _ = profile_cli("init", proj, "--answers", json.dumps(bad))
             self.assertEqual(code, 2, (bad, out))
         self.assertFalse((proj / ".claude" / "tripo" / "profile.json").exists())
@@ -409,16 +412,16 @@ class AssetStateTests(Base):
         self.assertEqual((got["chain"][0]["task_id"], got["chain"][0]["status"]), ("t-1", "done"))
         self.assertEqual(got["chain"][0]["credits"], 40)  # untouched keys survive
 
-    def test_chain_is_a_valid_tripo_plan_chain(self):
+    def test_chain_is_a_valid_studio_plan_chain(self):
         self.init_profile()
         asset_cli("new", self.proj, "crate", "--class", "small_prop")
-        step = {"label": "crate-rig-check-v01", "kind": "rig-check", "model": None,
+        step = {"label": "crate-smart_mesh-v01", "kind": "smart-mesh", "model": "P2.0",
                 "params": {}, "task_id": "t-2", "credits": 0, "status": "done"}
         code, out, _ = asset_cli("update", self.proj, "crate", "--append", "chain=" + json.dumps(step))
         self.assertEqual(code, 0, out)
         entry = out["asset"]["chain"][0]
-        self.assertEqual(entry["kind"], "rig_check")  # tripo_plan.KINDS spelling, never rig-check
-        self.assertIn(entry["kind"], tripo_plan.KINDS)
+        self.assertEqual(entry["kind"], "smart_mesh")  # studio_plan.KINDS spelling, never smart-mesh
+        self.assertIn(entry["kind"], studio_plan.KINDS)
         self.assertIsInstance(entry["params"], dict)
         chain_file = self.asset_path()
         self.assertIsInstance(json.loads(chain_file.read_text())["chain"], list)
@@ -457,8 +460,8 @@ class AssetStateTests(Base):
         got = out["asset"]["chain"][0]
         self.assertEqual(got, {**entry, "task_id": None, "model": None, "credits": 0,
                                "status": "done", "params": {}})
-        # still a valid tripo_plan chain (extra keys are ignored there)
-        self.assertIn(got["kind"], tripo_plan.KINDS)
+        # "generate" marks a user-supplied raw in the chain
+        self.assertIn(got["kind"], asset_state.ALL_KINDS)
         # no ledger row for it
         code, out, _ = asset_cli("ledger", self.proj, "--add", json.dumps(
             {"asset": "chest", "label": "chest-generate-v01", "kind": "generate", "estimate": 0}))
