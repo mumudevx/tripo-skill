@@ -2,22 +2,27 @@
 
     bl.py join_head.py -- --body <full character> --head <head + neck> --out-model <x.glb>
         [--neck 0..1] [--blend 0.6] [--yaw-body deg] [--yaw-head deg] [--max-rms 6] [--no-color]
+        [--no-seam]
 
 Both models come from the same reference (body multiview, head multiview). The full-body
 model still has its own rough head: that head is the placement guide and is then removed.
 
   1. The new head is fitted onto the body's head: trimmed ICP with uniform scale from
      several start heights, scored both ways.
-  2. The head is cut at its own bare neck (narrowest slice; --neck moves it: 0 = the end of
-     the head model, 1 = its narrowest slice). Not at the body's narrowest slice: a collar
+  2. The white skirt Tripo closes a head with is removed. The head is cut at its own bare neck:
+     the narrowest slice, or just under the beard when a beard hangs lower (--neck overrides:
+     0 = the end of the head model, 1 = its narrowest slice). A beard that covers the whole
+     neck is not cut: only the skin under it is. Not at the body's narrowest slice: a collar
      that reaches the jaw hides the neck there and the cut would go through the chin.
   3. The lower neck is laid onto the body's neck skin, fading out over --blend neck radii.
   4. On the body the old head is deleted; below the chin only skin-coloured faces go, split
      on a clean line just above the cut. A collar, scarf or hood around the neck stays.
-  5. The head's base colour gets one gain per channel, so its neck matches the body's skin.
+  5. The head's skin gets one gain per channel, so its neck matches the body's skin; hair keeps
+     its own colour. Skin or beard painted on the collar becomes the garment's colour.
+  6. The seam (neck_seam.py): one surface, one colour and one set of normals on both sides.
 
 -> {"tris", "parts", "scale", "fit_rms_pct", "cut_z", "rim_gap_pct", "color_delta_before",
-    "color_delta_after", "warnings", ...}; percentages are of the head height. Exit 2 when the
+    "color_delta_after", "seam_step_before", "seam_step_after", "beard_z", "warnings", ...}; percentages are of the head height. Exit 2 when the
 fit is worse than --max-rms: wrong yaw, or two different characters.
 The parts stay separate objects with their own materials (`Body`, `Head`), so the head can be
 bound 100% to the Head bone (references/rigging.md 6).
@@ -31,6 +36,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
+import neck_seam as seam
 import skill_io as sio
 
 CHROMA = 0.06  # two colours this close (rgb / sum) are the same skin
@@ -48,12 +54,13 @@ def cfg(p):
     p.add_argument("--body", required=True)
     p.add_argument("--head", required=True)
     p.add_argument("--out-model", required=True)
-    p.add_argument("--neck", type=float, default=1.0)
+    p.add_argument("--neck", type=float, default=None)
     p.add_argument("--blend", type=float, default=0.6)
     p.add_argument("--yaw-body", type=float, default=0.0)
     p.add_argument("--yaw-head", type=float, default=0.0)
     p.add_argument("--max-rms", type=float, default=6.0)
     p.add_argument("--no-color", action="store_true")
+    p.add_argument("--no-seam", action="store_true")
 
 
 def load(path, name, yaw, keep=False):
@@ -252,12 +259,19 @@ def delete_faces(o, mask, neck, chin):
     return len(drop)
 
 
-def cut_below(o, z):
-    """Drop everything under z; returns the indices of the rim vertices."""
+def cut_below(o, z, keep=None):
+    """Drop everything under z, except the faces in the mask `keep` (a beard hanging over the
+    neck); returns the indices of the rim vertices."""
     bm = bmesh.new()
     bm.from_mesh(o.data)
+    held = bm.faces.layers.int.new("held")
+    bm.faces.ensure_lookup_table()
+    for i in np.nonzero(keep)[0] if keep is not None else ():
+        bm.faces[i][held] = 1
     bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], dist=1e-6,
-                           plane_co=(0, 0, z), plane_no=(0, 0, 1), clear_inner=True)
+                           plane_co=(0, 0, z), plane_no=(0, 0, 1))
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if not f[held] and f.calc_center_median().z < z], context="FACES")
+    bm.faces.layers.int.remove(held)
     bm.verts.index_update()
     rim = sorted({v.index for e in bm.edges if e.is_boundary for v in e.verts if abs(v.co.z - z) < 1e-5})
     bm.to_mesh(o.data)
@@ -347,6 +361,18 @@ def run(a):
     warnings = []
     body = load(a.body, "Body", a.yaw_body)
     head = load(a.head, "Head", a.yaw_head, keep=True)
+    himg, bimg = base_image(head), base_image(body)
+    hpx, bpx = (None if i is None else pixels(i) for i in (himg, bimg))
+    textured = hpx is not None and bpx is not None and bool(head.data.uv_layers) and bool(body.data.uv_layers)
+    flange, hair, beard, tone = 0, None, None, None
+    if textured:
+        flange = seam.strip_flange(head, hpx)
+        if flange:
+            head.data.transform(Matrix.Translation((0, 0, -coords(head)[:, 2].min())))
+        tone = seam.face_skin(head, hpx)
+        if tone is not None:
+            hair = seam.hair_faces(head, hpx, tone)
+            beard = seam.beard_bottom(head, hair)
     hz = neck_z(head, 0.14, 0.45)  # lower slices only catch a slanted neck end
     top = float(coords(body)[:, 2].max())
     scale, rms, angle = fit_head(head, hz, body)
@@ -360,7 +386,25 @@ def run(a):
              f"{a.max_rms}); check --yaw-head/--yaw-body and that both show one character", 2)
     if angle > 12:
         warnings.append(f"the fit turned the head by {angle:.0f} degrees: check the front")
-    z = low + (narrow - low) * a.neck
+    z = low + (narrow - low) * (1.0 if a.neck is None else a.neck)
+    hold = None
+    if beard is not None:
+        beard = low + beard * scale
+        if a.neck is None and beard - 0.012 * height < z:
+            if beard - 0.012 * height > low + 0.05 * height:
+                z = beard - 0.012 * height
+            else:                                # the beard covers the neck: cut the skin only
+                C, _, _ = seam.arrays(head)
+                hold = hair & (C[:, 1] < np.median(C[:, 1]))
+                warnings.append("the beard covers the whole neck: it was kept below the cut, look at it")
+        elif beard < z:
+            warnings.append(f"--neck cuts through the beard, which ends at {beard / top:.4f} of the height")
+    # the body's own rough beard can hang lower than the new one
+    look = (low - 0.1 * height, narrow + 0.25 * height, height)
+    if beard is not None and a.neck is None:
+        old, _ = seam.old_beard(body, bpx, head, hpx, hair, tone, *look)
+        if old is not None and hold is None:
+            z = min(z, max(old - 0.004 * height, low + 0.03 * height))
     chin = narrow + 0.22 * height
     edge = z + 0.012 * height
     bpy.context.view_layer.update()
@@ -396,7 +440,8 @@ def run(a):
         alike = np.zeros(len(C), bool)
         if got is not None and head_col is not None:
             gain = 1.0 if ch is None else np.clip(ref / np.maximum(ch, 1e-3), *GAIN)
-            alike[idx] = np.abs(got - head_col[there[idx]] * gain).max(1) < SAME
+            mate = head_col[there[idx]]          # hair is compared ungained too: only skin gets the gain
+            alike[idx] = np.minimum(np.abs(got - mate * gain).max(1), np.abs(got - mate).max(1)) < SAME
             alike &= (dist < 0.3 * height) & (C[:, 2] > edge)
         return C, (close | inside | (C[:, 2] > chin + 0.5 * height)), skin & (close | inside), col, alike
 
@@ -416,7 +461,10 @@ def run(a):
     bm.free()
 
     # 2. and 3. cut the head, lay its lower neck on the body's skin
-    rim = cut_below(head, z)
+    beard_v = set()
+    if hold is not None:
+        beard_v = {tuple(round(x, 5) for x in head.data.vertices[v].co) for i in np.nonzero(hold)[0] for v in head.data.polygons[i].vertices}
+    rim = cut_below(head, z, hold)
     if len(rim) < 6:
         fail("the head model has no closed neck at the cut; pass another --neck", 2)
     H = coords(head)
@@ -425,6 +473,8 @@ def run(a):
     reach = a.blend * radius
     gaps = []
     for i in np.nonzero(H[:, 2] < z + reach)[0]:
+        if beard_v and tuple(round(x, 5) for x in H[i]) in beard_v:
+            continue
         co, no, _, d = old_skin.find_nearest(Vector(H[i]))
         if d > 2.5 * near or no.dot(Vector((*(H[i, :2] - axis), 0))) < 0:
             continue             # a collar or nothing there: keep the head's own shape
@@ -432,31 +482,63 @@ def run(a):
         f = f * f * (3 - 2 * f)
         if f > 0.999:
             gaps.append(d)
-        H[i] += f * (np.array(co) - 0.004 * height * np.array(no) * f - H[i])
+        H[i] += f * (np.array(co) - H[i])
     head.data.vertices.foreach_set("co", H.ravel())
     head.data.update()
 
+    split_faces(body, skin, z)
+    _, _, skin, _, _ = old_head(cb)
     split_faces(body, skin, edge)
     C, part, skin, _, alike = old_head(cb)
     mask = (skin & (C[:, 2] > edge)) | alike | (part & (C[:, 2] > chin))
+    if hair is not None and beard is not None and not a.no_seam:
+        # found while it is still one piece: a rest of it alone looks like a pale collar
+        _, old = seam.old_beard(body, bpx, head, hpx, seam.hair_faces(head, hpx, tone), tone, *look)
+        old = np.array(old, int)
+        mask[old[C[old, 2] > edge]] = True
     islands = delete_faces(body, drop_specks(body, mask, C[:, 2] > chin), narrow, chin)
 
     before = after = None
+    gain = np.ones(3)
     if cb is not None and ch is not None:
         before = after = float(np.abs(cb - ch).max())
         if not a.no_color:
             gain = np.clip(cb / np.maximum(ch, 1e-3), *GAIN)
-            img = base_image(head)
-            px = pixels(img)
-            px[..., :3] = np.clip(px[..., :3] * gain, 0, 1)
-            img.pixels.foreach_set(px.ravel())
-            img.update()
-            img.pack()
+            w = seam.ss(.12, .26, seam.saturation(hpx[..., :3]))[..., None]   # grey hair stays grey
+            hpx[..., :3] = np.clip(hpx[..., :3] * (1 + (gain - 1) * w), 0, 1)
             after = float(np.abs(cb - np.clip(ch * gain, 0, 1)).max())
     else:
         warnings.append("no base colour to compare at the neck")
+
+    # 6. one surface, one colour, one set of normals
+    step, painted = None, 0
+    if textured and cb is not None and not a.no_seam:
+        bpy.context.view_layer.update()
+        new_head = BVHTree.FromObject(head, bpy.context.evaluated_depsgraph_get())
+        now = face_colors(head, range(len(head.data.polygons)))
+        drop, painted = seam.clean_collar(body, bpx, edge, height, new_head, now / np.maximum(gain, 1e-3), gain, cb)
+        if drop:
+            seam.delete(body, drop)
+        C, part, skin, _, _ = old_head(cb)
+        skin &= C[:, 2] < edge + 1e-4
+        # everything of the old head goes under the new one, its painted beard too, not only skin
+        seam.lay_seam(body, skin | (part & (C[:, 2] < edge + 1e-4)), z, edge, height, new_head)
+        odd = seam.stray(body, bpx, z, edge, height, new_head, cb)
+        if odd:
+            seam.delete(body, odd)
+            skin = np.delete(skin, odd)
+        if not a.no_color:
+            step = seam.blend_colour(body, bpx, head, hpx, z, axis, radius, cb)
+        seam.blend_normals(body, skin, head, z, axis, radius)
+    for img, px in ((himg, hpx), (bimg, bpx)):
+        if img is not None:
+            img.pixels.foreach_set(px.ravel())
+            img.update()
+            img.pack()
     if after is not None and after > 0.06:
         warnings.append(f"skin colours still differ by {after:.2f} at the seam")
+    if step and step[1] is not None and step[1] > 0.03:
+        warnings.append(f"a colour step of {step[1]:.3f} is left along the cut: look at it")
     if not gaps:
         warnings.append("the neck rim never reached the body's skin: it ends inside clothing")
     bpy.ops.object.select_all(action="SELECT")
@@ -466,7 +548,9 @@ def run(a):
     return {"out_model": a.out_model, "tris": sum(tris.values()), "parts": tris, "scale": r(scale, 4),
             "fit_rms_pct": r(rms_pct, 2), "fit_angle_deg": r(angle, 1), "cut_z": r(z / top, 4),
             "rim_gap_pct": r(100 * max(gaps) / height, 2) if gaps else None, "leftover_faces": islands,
-            "color_delta_before": r(before), "color_delta_after": r(after), "warnings": warnings}
+            "color_delta_before": r(before), "color_delta_after": r(after),
+            "seam_step_before": r(step and step[0]), "seam_step_after": r(step and step[1]),
+            "beard_z": r(None if beard is None else beard / top, 4), "skirt_faces": flange, "collar_texels": painted, "warnings": warnings}
 
 
 if __name__ == "__main__":

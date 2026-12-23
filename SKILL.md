@@ -133,7 +133,7 @@ Hangileri? (ör. "1A, 2B, 3 geç")
 | `blender/render_sheet.py` | the render sheet the agent looks at |
 | `blender/normalize.py` | weld, yaw, uniform scale, pivot, names |
 | `blender/apply_recipe.py` | replay a fix recipe from the raw model |
-| `blender/join_head.py` | put a separately generated head on its body: fit, cut, blend the neck, match the skin |
+| `blender/join_head.py` | put a separately generated head on its body: fit, cut under the beard, hide the seam, match the skin |
 | `blender/assemble_parts.py` | put canvas parts together by a placement file: scale, pairs, cuts, skin match |
 | `blender/rig_humanoid.py` | rig an A- or T-pose person (Mixamo names) and add idle, walk, run, wave |
 | `blender/export.py` | `.blend` -> Godot GLB + `export.sh` |
@@ -141,7 +141,7 @@ Hangileri? (ör. "1A, 2B, 3 geç")
 | `log_asset.py` | `provenance.json` + the project's asset_log row |
 | `lessons.py` | `add`, `candidates`, `promote`, `stale` |
 
-Internal modules, never called directly: `common.py` (exit codes, project and profile lookup), `blender/_io.py` and its shim `blender/skill_io.py` (load any format, write JSON, fail cleanly), `blender/fixkit/normals.py` (NormalKeeper), `blender/fixkit/ops.py` (recipe operators).
+Internal modules, never called directly: `common.py` (exit codes, project and profile lookup), `blender/_io.py` and its shim `blender/skill_io.py` (load any format, write JSON, fail cleanly), `blender/neck_seam.py` (the invisible head/body joint, used by `join_head.py`), `blender/fixkit/normals.py` (NormalKeeper), `blender/fixkit/ops.py` (recipe operators).
 
 ## 8. End of task
 

@@ -70,6 +70,9 @@ Default: **head + dressed body + rigid accessories**. A hero adds the upper garm
 | `fit_angle_deg` | under about 7 | over 12: check the front axis of both models |
 | `color_delta_before` / `_after` | after is 0 | a large difference left: the head texture was made with other lighting |
 | `rim_gap_pct` | under 8 (2.8 to 7.9 seen) | null: the neck ends inside clothing, look at it |
+| `seam_step_before` / `_after` | after is under 0.01 | over 0.03 also warns: the two skins differ in more than tone. null: too little unshared skin texture at the cut, look at it |
+| `beard_z`, `cut_z` | `cut_z` below `beard_z` | the warning "covers the whole neck" means the beard was kept below the cut: check it from the side |
+| `skirt_faces` | above 0 when the head came with a white rim | 0 with a white rim still there: it is not near-white, remove it by recipe |
 | `warnings` | none | read each one |
 
 5. Render front, 3/4, side and back close-ups of the neck and look at them. The numbers do not show a chewed collar.
@@ -80,7 +83,10 @@ What the script does, and why (each point failed once in the demos):
 - It cuts at the **head model's own bare neck**, not at the body's narrowest slice: a high collar hides the neck and a plane cut went through the chin.
 - It deletes only skin-coloured body faces below the chin, and above it what looks like the part of the new head beside it. A collar, a scarf or a hood stays: a spot of similar colour in the middle of a collar is left alone.
 - It splits the big body triangles on a straight line before deleting: without that the seam has jagged holes.
-- It lays the lower neck onto the body's skin and matches the skin colour with one gain per channel.
+- It lays the lower neck onto the body's skin and matches the skin colour with one gain per channel. Hair keeps its own colour.
+- It removes the white skirt Tripo closes a head with, and cuts **under the beard**: the new head's, and the rough one on the body when that hangs lower. The narrowest slice alone cut through a beard without a warning.
+- It hides the seam (`neck_seam.py`): both edges on one surface, colour blended by angle around the neck, one set of normals on both sides, skin and beard smears on the collar repainted as cloth. `--no-seam` switches this off, `--no-color` only the colour part.
+- What it cannot fix: a renderer that shades the head as skin and the body as cloth. Give both the same skin settings, or the tone difference comes back in the engine.
 
 ## 5. Route C: parts
 

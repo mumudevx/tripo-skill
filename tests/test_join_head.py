@@ -1,4 +1,5 @@
-"""join_head.py on synthetic lathe models: fit, cut, collar kept, colours, refusals."""
+"""join_head.py on synthetic lathe models: fit, cut, collar kept, colours, refusals, bearded heads."""
+import json
 import os
 import shutil
 import subprocess
@@ -10,6 +11,7 @@ import bl
 import glbstat
 
 HELPER = ROOT / "tests" / "blender" / "make_head_body.py"
+LOOK = ROOT / "tests" / "blender" / "inspect_seam.py"
 
 
 class JoinHeadTest(unittest.TestCase):
@@ -57,6 +59,59 @@ class JoinHeadTest(unittest.TestCase):
                                     str(self.dir / "box.glb"), "--out-model", str(self.dir / "x.glb")])
         self.assertEqual(e.exception.code, 2, e.exception.stderr_tail)
         self.assertFalse((self.dir / "x.glb").exists())
+
+
+class BeardedHeadTest(unittest.TestCase):
+    """The neck cut stays under the beard and the seam cannot be seen (synthetic, defaults only)."""
+
+    @classmethod
+    def setUpClass(cls):
+        skip_if_missing(BLENDER)
+        os.environ["BLENDER"] = BLENDER
+        cls.dir = tmpdir("tripo-beard-")
+        subprocess.run([BLENDER, "-b", "--factory-startup", "--python-exit-code", "4", "-P", str(HELPER),
+                        "--", str(cls.dir)], check=True, capture_output=True, timeout=120)
+        cls.r, cls.seen = {}, {}
+        for key, extra in (("on", []), ("off", ["--no-seam"])):
+            out = cls.dir / f"{key}.glb"
+            r = bl.run("join_head.py", ["--body", str(cls.dir / "beard_body.glb"), "--head",
+                                        str(cls.dir / "beard_head.glb"), "--out-model", str(out), *extra])
+            p = subprocess.run([BLENDER, "-b", "--factory-startup", "--python-exit-code", "4", "-P", str(LOOK),
+                                "--", str(out), str(r["cut_z"] * 1.80)], check=True, capture_output=True,
+                               text=True, timeout=120)
+            line = next(x for x in p.stdout.splitlines() if x.startswith("SEAM "))
+            cls.r[key], cls.seen[key] = r, json.loads(line[5:])
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def test_white_skirt_is_removed(self):
+        self.assertGreater(self.r["on"]["skirt_faces"], 100)
+        self.assertEqual(self.seen["on"]["Head"]["near_white"], 0)
+
+    def test_cut_is_under_both_beards(self):
+        z = self.r["on"]["cut_z"] * 1.80
+        self.assertTrue(1.485 < z < 1.516, z)       # above the skirt, under the body's old beard
+        self.assertEqual(self.r["on"]["warnings"], [])
+
+    def test_no_old_beard_stays_on_the_body(self):
+        self.assertEqual(self.seen["on"]["Body"]["pale_seen"], 0)
+
+    def test_beard_keeps_its_own_colour(self):
+        for got, want in zip(self.seen["on"]["Head"]["pale_colour"], (.80, .79, .77)):
+            self.assertAlmostEqual(got, want, delta=0.02)
+
+    def test_seam_colour_surface_and_normals_agree(self):
+        r, s = self.r["on"], self.seen["on"]
+        self.assertGreater(r["seam_step_before"], 0.02)
+        self.assertLess(r["seam_step_after"], 0.012)
+        self.assertGreater(s["rim_corners"], 50)
+        self.assertLess(s["gap"], 0.0003)
+        self.assertLess(s["normal_deg"], 4)
+
+    def test_no_seam_switches_it_off(self):
+        self.assertIsNone(self.r["off"]["seam_step_after"])
 
 
 if __name__ == "__main__":
