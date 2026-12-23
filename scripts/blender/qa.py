@@ -61,6 +61,7 @@ SEED = 7                    # fixed: the same file always gives the same numbers
 QUERY_MAX = 40_000          # mirrored vertices used for the asymmetry mean
 DEPTH_GRID = 64             # back_relief depth-map cells along the long side
 UV_GRID = 512               # UV overlap raster
+UV_FLAT_REF = 2048          # a triangle under half a texel at this texture size has no picture
 PIXEL_MAX = 1024            # textures are read downscaled to this long side
 ISLANDS_LISTED = 32
 KMEANS_K = 8
@@ -68,7 +69,7 @@ KMEANS_K = 8
 SEVERITY_RANK = {"S0": 0, "S1": 1, "S2": 2, "info": 3}
 CODE_ORDER = ["OVER_BUDGET", "NON_MANIFOLD", "HOLES", "LOOSE_PARTS", "FLIPPED_NORMALS",
               "SLIVERS", "GROUND_SLAB", "NOT_GROUNDED", "ASYMMETRY", "BACK_COPY",
-              "UV_OVERLAP", "LOW_TEXEL", "PALETTE_DRIFT", "BAKED_LIGHT",
+              "UV_OVERLAP", "UV_COLLAPSED", "LOW_TEXEL", "PALETTE_DRIFT", "BAKED_LIGHT",
               "TOO_MANY_INFLUENCES", "MULTI_MATERIAL", "TEXTURE_OVERSIZE"]
 # fix op codes: fixkit OPS names (Task 10) plus the paid/engine rungs of the ladder (spec 13)
 FIX_OPTIONS = {
@@ -83,6 +84,7 @@ FIX_OPTIONS = {
     "ASYMMETRY": ["mirror_half", "clone_part"],
     "BACK_COPY": ["flatten_region", "delete_region", "fill_holes", "tripo_retexture"],
     "UV_OVERLAP": ["tripo_uv", "tripo_decimate", "tripo_retexture"],  # tripo_uv: Smart UV, recommended
+    "UV_COLLAPSED": ["tripo_uv", "tripo_regenerate"],  # a new texture alone keeps the bad UVs
     "LOW_TEXEL": ["tripo_retexture"],
     "PALETTE_DRIFT": ["recolour", "tripo_retexture"],
     "BAKED_LIGHT": ["tripo_retexture", "recolour"],
@@ -611,8 +613,9 @@ def back_relief(model, front):
 def uv_metrics(model):
     ok = model.has_uv & (model.area > 0)
     if not ok.any():
-        return {"overlap_pct": None, "oob_pct": None}
+        return {"overlap_pct": None, "oob_pct": None, "fill_pct": None, "flat_tris_pct": None}
     uv = model.uv[ok]
+    flat = 0.5 * np.abs(np.cross(uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0])) * UV_FLAT_REF ** 2 < 0.5
     eps = 1e-3
     oob = ((uv < -eps) | (uv > 1 + eps)).any(axis=(1, 2))
     shift = np.floor(uv.min(1))  # tile each triangle back into 0..1
@@ -652,7 +655,9 @@ def uv_metrics(model):
         covered += int((counts >= 1).sum())
         multi += int((counts >= 2).sum())
     return {"overlap_pct": num(100.0 * multi / covered, 3) if covered else None,
-            "oob_pct": num(100.0 * float(oob.mean()), 3)}
+            "oob_pct": num(100.0 * float(oob.mean()), 3),
+            "fill_pct": num(100.0 * covered / (UV_GRID ** 2 * len(np.unique(groups))), 1),
+            "flat_tris_pct": num(100.0 * float(flat.mean()), 2)}
 
 
 def texel_density(model):
@@ -804,6 +809,8 @@ def findings(metrics, islands, a, th):
          "% of the bbox diagonal: mean distance of X-mirrored vertices to the surface"),
         ("UV_OVERLAP", m["uv"]["overlap_pct"], "uv_overlap_pct_max", ">",
          "% of used UV texels are covered by more than one triangle"),
+        ("UV_COLLAPSED", m["uv"]["flat_tris_pct"], "uv_flat_tris_pct_max", ">",
+         "% of triangles have no texture area (their paint smears from the neighbours)"),
         ("LOW_TEXEL", m["texel_density"], "texel_density_min", "<",
          " px per model unit (median texel density)"),
         ("PALETTE_DRIFT", (m["palette"] or {}).get("delta_e_mean"), "palette_delta_e_max", ">",

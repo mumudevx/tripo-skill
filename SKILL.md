@@ -11,7 +11,7 @@ Placeholder in a Godot scene -> reference image and prompt -> one paid Tripo Stu
 
 **Language.** Skill files, scripts, prompts and lessons are English. Everything shown to the user is Turkish (B13).
 
-**Tripo only through the web page.** Studio is driven with chrome-live (`studio-ui.md`). Never the Tripo API, the Tripo MCP or tripo-cli, and not Agentic Canvas: every paid step is one deliberate click in the 3D Workspace.
+**Tripo only through the web page.** Studio is driven with chrome-live (`studio-ui.md`). Never the Tripo API, the Tripo MCP or tripo-cli. Paid work happens in the 3D Workspace, one deliberate click per step; the Agentic Canvas is the exception for free reference images, prop sets and swappable parts (`agentic-canvas.md` 1).
 
 ## 1. Session start (every time the skill is invoked)
 
@@ -27,7 +27,7 @@ Placeholder in a Godot scene -> reference image and prompt -> one paid Tripo Stu
 | 1 | profile setup (when missing) | `profile.py detect`, then `profile.py init --answers` | `profile-schema.md` | only the keys in `unknown` (and the credit mode) |
 | 2 | placeholder (`brief`) | `godot_place.py aabb`, `asset_state.py new` | `godot.md` 1-2 | nothing |
 | 3 | reference (`preflight`) | prompt writing; `preflight_ref.py` (pixel work in `preflight_img.py`) + agent eye | `prompting.md`, `image-preflight.md` | if problems: fix the image or "yine de gönder" |
-| 4 | plan + generate (`plan`, `generate`) | `studio_plan.py`, then Studio via chrome-live (`state.js`, `open_settings.js`); `asset_state.py ledger` | `generation-planning.md`, `studio-ui.md` | one piece or parts (K7, both prices); credits by the credit mode |
+| 4 | plan + generate (`plan`, `generate`) | `studio_plan.py`, then Studio via chrome-live (`state.js`, `open_settings.js`); `asset_state.py ledger` | `generation-planning.md`, `studio-ui.md`; characters: `modular-characters.md`; canvas: `agentic-canvas.md` | one piece or parts (K7, both prices); credits by the credit mode |
 | 5 | export + measure + render + QA (`qa`) | Studio Export, `glbstat.py`, `bl.py qa.py`, `bl.py render_sheet.py` | `studio-ui.md` 7, `qa-checklist.md` | nothing (front axis = one line inside the report) |
 | 6 | report, options, apply (`fix`) | `bl.py apply_recipe.py`, `bl.py normalize.py`, `bl.py export.py`; paid options via `studio_plan.py` | `fix-tradeoffs.md` | one batched question ("1A, 2B, 3 geç") |
 | 7 | rig + animation (`rig`, characters) | `studio_plan.py` (`rig`, `animate_preset`, `text_to_motion`, `export`), `godot_place.py rig_accept` | `rigging.md` | animation: Tripo presets / Text to Motion or Godot BoneMap, which clips (K9, B16) |
@@ -49,7 +49,7 @@ Placeholder **and** a raw result the user already has (made outside this session
 - **4 Plan and generate.** One step as JSON -> `studio_plan.py '<step>' --chain <project>/.claude/tripo/assets/<id>.json`. Show 2-4 Turkish lines: route and model, input, polycount and the triangles it should give, texture, estimate (`estimate.credits`, or "tahmin yok"), balance. Append the chain entry (`status: planned`) and the ledger row. Then in Studio: set every line of `settings`, read them back with `state.js` / `open_settings.js`, read the price on the button (a higher price than planned -> stop and ask), click once, mark the entry `running` with the model uuid as soon as the URL shows it, wait inside one script, read the balance again. `asset_state.py update <project> <id> --chain-update <label>=<json>` with `task_id`, `credits` (balance before - after) and `status`, plus a second ledger row with the real `consumed`. With 2 or 4 generations look at every result (wireframe, all sides) and record which one was kept.
 - **5 Export and QA.** Export per `studio_plan.py` `export` (GLB, 2K or 1K; rigged: skeleton on, all animations). Move the newest download to `raw/<label>/<label>.glb`, read-only. `glbstat.py` (triangles vs plan, up axis, root, skins). `qa.py`: `--budget` from `profile.json` `budgets[class]`; `--front` from the confirmed front with `--front-confirmed` (until confirmed, propose one and leave the flag off: `BACK_COPY` is then `tentative` and info). `--symmetric x` only once left/right lies on world X. `render_sheet.py`: same `--front`, `--game-cam` from `game_camera`. Save `qa.json`, `sheet.png` and `report.md` under the model's QA folder; look at the sheet yourself before reporting.
 - **6 Fix.** Free fixes are prepared as a recipe preview without asking; applying them and every paid option wait for the one batched answer. Local flaws are fixed in Studio before texture when possible (Edit Mesh), otherwise by recipes replayed from the raw model (`apply_recipe.py`, ops in `fixkit/ops.py`, normals kept by `fixkit/normals.py`), never one-off scripts. QA again after every fix, before/after side by side.
-- **7 Rig.** Only on the final mesh (retopologised to the budget; Auto Rig refuses above ~100k triangles). `studio_plan.py` `rig` with `pinned.rig_skeleton` (Mixamo), then export, `godot_place.py rig_accept <project> <glb>` and the head-weight check (`rigging.md` 6) before any animation. Ask the animation question once (K9). Presets: one at a time, wait for Retargeting. A new texture drops applied animations.
+- **7 Rig.** Joined or assembled characters: `bl.py rig_humanoid.py` in Blender with simple clips, 0 credits (`rigging.md` 4a). Studio Auto Rig (20) for fingers or acted motion: only on the final mesh (retopologised to the budget; Auto Rig refuses above ~100k triangles). `studio_plan.py` `rig` with `pinned.rig_skeleton` (Mixamo), then export, `godot_place.py rig_accept <project> <glb>` and the head-weight check (`rigging.md` 6) before any animation. Ask the animation question once (K9). Presets: one at a time, wait for Retargeting. A new texture drops applied animations.
 - **Lessons, when learned (spec 17).** A project lesson is written the moment it is learned: after a paid step's real numbers (triangles vs polycount, credits vs button price), after each QA/fix decision, after any user correction, after a Studio control behaved differently from `studio-ui.md`, after a placement plan teaches something. `lessons.py add --project ...` without asking; `--cli studio-YYYY-MM --model <P2.0|H3.5|...>`, or `any` when not version-bound. A task that stops early keeps its lessons. General promotion waits for the end-of-task message and explicit approval (K4).
 - **8 Placement.**
   - Normalize before export (and, for characters, before rig when the model went through Blender). With a recipe, its first step is the `normalize` op (`target_size`, `yaw`, `pivot`, `name`), then `bl.py export.py -- work/vNN.blend --out-model export/<id>.glb` (add `--max-texture 1024` when `TEXTURE_OVERSIZE` was answered with A). Without one: `bl.py normalize.py -- <raw glb> --out-model export/<id>.glb --yaw <deg> --target-size <normalize_target_size> --pivot bottom_center --name <id>`.
@@ -67,7 +67,7 @@ Placeholder **and** a raw result the user already has (made outside this session
   - `per_task`: one approval for the asset's whole plan with the total; ask again for any step outside that plan, or when the spend would pass the approved total.
   - `standing`: the user said once that Studio may be used without asking (record the sentence and date in a project lesson; change the profile with `profile.py init --answers '{"credits": ...}' --force`). No question per step; stop and ask when the task's spend would pass `cap_per_task`. Report the spend after each step.
 - A "no" is final for that step: do not retry it, record it in `decisions`, offer the free alternative.
-- Multi-part objects: ask "tek parça mı, parçalı mı?" once with both prices (K7). Parts come only from Tripo or from splitting one model, never one image per part (K16).
+- Multi-part objects: ask "tek parça mı, parçalı mı?" once with both prices (K7). Parts come from Tripo, from splitting one model, or from one approved picture (head from the full body, canvas extraction), never from independently made images (K16). Three strategies: one piece (110) for what should be one object; head + body joined in Blender (220) for humanoids; canvas parts always assembled in Blender, never by the canvas itself; a garment only when it changes in the game or for a close-up hero (part table: `modular-characters.md` 2).
 - Every rig: ask the animation question once (K9). Every placement: diff first (K6). Never write a general lesson without approval (K4). Never re-ask what `profile.json` answers.
 
 ## 4. Report format (K10)
@@ -96,7 +96,7 @@ Hangileri? (ör. "1A, 2B, 3 geç")
 
 ## 6. Hard rules
 
-1. Plan every paid step with `studio_plan.py` (`ok: true`); set every listed setting and **read it back** before the click (Topology resets, the HD popover and Texture Resolution stick, 8K starts on: `studio-ui.md` 4).
+1. Plan every paid step with `studio_plan.py` (`ok: true`); set every listed setting and **read it back** before the click (the polycount from the slider after reopening the popover, never from the box; Topology resets, the HD popover and Texture Resolution stick, 8K starts on: `studio-ui.md` 4).
 2. One paid click per `evaluate_script` call, after reading the balance and the button's price; read the balance again after the step. A price above the approved one, or a balance drop larger than the price, stops the work until the user answers.
 3. One Studio tab of your own; never act in a tab the user or another session opened. Never click Upgrade, top-up, plan, Lucky Draw, deal, Delete, Publish or Share. Set Privacy to Private before generating (members); on the free plan say once that models are public and not for commercial use.
 4. Name every step `<asset>-<kind>-vNN` (bump `vNN` for every new paid attempt) and every export file after its label.
@@ -123,6 +123,7 @@ Hangileri? (ör. "1A, 2B, 3 geç")
 | `studio_plan.py` | check, price and list the UI settings of one Studio step; uses `scripts/data/studio_prices.json` |
 | `studio/state.js` | chrome-live helper: balance, model id, tab, button price, switches, privacy, panel text (read-only) |
 | `studio/open_settings.js` | chrome-live helper: open the settings popover, read toggles, choices and polycount, close it |
+| `studio/canvas_wait.js`, `studio/canvas_nodes.js`, `studio/canvas_images.js` | Agentic Canvas helpers: wait for the Agent, read node settings and prices, full-size image URLs (read-only) |
 | `profile.py` | `detect`, `init` (budgets from `scripts/data/budgets.json`) |
 | `asset_state.py` | `new`, `get`, `update`, `ledger` |
 | `preflight_ref.py` | reference image checks; drives `blender/preflight_img.py` |
@@ -132,6 +133,9 @@ Hangileri? (ör. "1A, 2B, 3 geç")
 | `blender/render_sheet.py` | the render sheet the agent looks at |
 | `blender/normalize.py` | weld, yaw, uniform scale, pivot, names |
 | `blender/apply_recipe.py` | replay a fix recipe from the raw model |
+| `blender/join_head.py` | put a separately generated head on its body: fit, cut, blend the neck, match the skin |
+| `blender/assemble_parts.py` | put canvas parts together by a placement file: scale, pairs, cuts, skin match |
+| `blender/rig_humanoid.py` | rig an A- or T-pose person (Mixamo names) and add idle, walk, run, wave |
 | `blender/export.py` | `.blend` -> Godot GLB + `export.sh` |
 | `godot_place.py` | `aabb`, `plan`, `apply`, `rig_accept` (headless helpers `godot/aabb.gd`, `godot/rig_accept.gd`) |
 | `log_asset.py` | `provenance.json` + the project's asset_log row |

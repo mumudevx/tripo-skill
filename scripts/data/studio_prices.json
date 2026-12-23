@@ -5,7 +5,10 @@
   "steps": {
     "image":           {"credits": 10,   "source": "roblox-mcp tutorial (text-to-image icon)"},
     "image_edit":      {"credits": null, "source": "not measured"},
-    "multiview_image": {"credits": null, "source": "not measured"},
+    "multiview_image": {"credits": 0,    "source": "canvas Multi-view node 2026-12-23: 20 struck through, 0 charged; read the button"},
+    "element_extraction": {"credits": 0, "source": "canvas node 2026-12-23: 120 struck through, 0 charged; read the button"},
+    "cutout":          {"credits": 0,    "source": "canvas node 2026-12-23, 0 charged"},
+    "canvas_lab":      {"credits": 75,   "source": "canvas AI 3D Lab 2026-12-23: 75 and 69 charged for two five-part assemblies; no price before the run"},
     "smart_mesh":      {"credits": 100,  "source": "Studio button, P2.0, 2026-12-05; same price for 1, 2 or 4 generations"},
     "hd_model": {
       "H3.5": {"credits": 150, "source": "Studio button 2026-12-05 (80 during the Black Friday sale)"},

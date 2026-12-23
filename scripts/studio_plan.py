@@ -9,9 +9,13 @@
      "input": {"mode": "multiview", "views": ["front.png", "left.png", "back.png", "right.png"]},
      "params": {"topology": "quad", "budget_tris": 6000, "generations": 4}}
 
+Optional "part": the part this step makes ("body", "head", "hair", ...); the re-roll cap counts
+per part, so a modular character may hold one generation for each (modular-characters.md).
+
 kind: image | image_edit | multiview_image | smart_mesh | hd_model | edit_mesh | retopo |
 smart_uv | texture | texture_style | texture_edit | upscale | pbr | segment | fill_parts |
-auto_fix | rig | animate_preset | text_to_motion | export.
+auto_fix | rig | animate_preset | text_to_motion | export |
+element_extraction | cutout | canvas_lab (Agentic Canvas nodes, agentic-canvas.md).
 
 The script never touches the browser. It checks the step against what Studio accepts and
 against the skill's rules, turns it into the ordered list of UI settings the agent must set
@@ -37,9 +41,11 @@ PRICES = Path(__file__).resolve().parent / "data" / "studio_prices.json"
 
 KINDS = ("image", "image_edit", "multiview_image", "smart_mesh", "hd_model", "edit_mesh",
          "retopo", "smart_uv", "texture", "texture_style", "texture_edit", "upscale", "pbr",
-         "segment", "fill_parts", "auto_fix", "rig", "animate_preset", "text_to_motion", "export")
+         "segment", "fill_parts", "auto_fix", "rig", "animate_preset", "text_to_motion", "export",
+         "element_extraction", "cutout", "canvas_lab")
 FREE = {"animate_preset", "export"}
 GEN_KINDS = {"smart_mesh", "hd_model"}
+IMAGE_KINDS = {"image", "image_edit", "multiview_image", "element_extraction", "cutout"}
 INPUT_MODES = ("image", "multiview", "text")
 SMART_MESH_MODELS = ("P2.0", "P1.0")
 HD_MODELS = ("H3.5", "H3.1")
@@ -145,7 +151,9 @@ def _input(step, errors, warnings, settings):
     names = ["Front", "Left", "Back", "Right"]
     slots = ", ".join(f"{names[i]}={Path(v).name}" for i, v in enumerate(views) if v)
     settings.append(f"Input: multiview tab (cube icon); slots {slots}. Left slot = the side seen "
-                    f"on the image's left when facing the front (check the slot icon)")
+                    f"on the image's left when facing the front (check the slot icon). Fill the "
+                    f"slots last to first (Back, Right, Left, Front): a filled slot drops its file "
+                    f"input and shifts the others. Look at the four thumbnails before the click")
     if len([v for v in views if v]) == 2:
         warnings.append("two views: give front and back; three-quarter side views confuse the "
                         "slots, leave such slots empty (studio-ui.md section 5)")
@@ -323,6 +331,18 @@ def plan_simple(kind):
             "auto_fix": ["3D Print panel -> Auto Fix (holes and non-manifold edges; once per model)"],
             "text_to_motion": ["Left bar: Rig -> Animate -> Text to Motion", "One ground motion per "
                                "prompt; mid-air motions often come out standing; up to 10 s"],
+            "element_extraction": ["Canvas node: Element Extraction, Manual", "One line per part: "
+                                   "what it includes, what it excludes, where it is closed; hair "
+                                   "is a wig with an empty face opening, never a closed shell",
+                                   "Look at every part image before the first mesh"],
+            "cutout": ["Canvas node: Cutout, one crop per object of one sheet image", "Check that "
+                       "every crop holds its whole object"],
+            "canvas_lab": ["Do not run this: both assemblies were unusable. Export the parts and use "
+                           "assemble_parts.py. Only on the user's explicit wish:",
+                           "Canvas node: Generative Node (AI 3D Lab)", "Connect every textured "
+                           "part, the full-body guide mesh and the original image", "Say: each "
+                           "part keeps its own mesh, material and name; leave the guide out",
+                           "The button shows no price: read the balance before and after"],
         }[kind]
         settings.extend(text)
         if kind == "edit_mesh":
@@ -388,7 +408,8 @@ PLANNERS = {
     "export": plan_export,
 }
 for _k in ("image", "image_edit", "multiview_image", "edit_mesh", "smart_uv", "texture_style",
-           "texture_edit", "upscale", "pbr", "segment", "fill_parts", "auto_fix", "text_to_motion"):
+           "texture_edit", "upscale", "pbr", "segment", "fill_parts", "auto_fix", "text_to_motion",
+           "element_extraction", "cutout", "canvas_lab"):
     PLANNERS[_k] = plan_simple(_k)
 
 
@@ -407,11 +428,15 @@ def chain_rules(kind: str, step: dict, chain: list, warnings: list, errors: list
     kinds = [e.get("kind") for e in done]
     # "generate" = a raw model the user supplied (asset_state.py); it counts as a model, not a re-roll
     gens = [k for k in kinds if k in GEN_KINDS or k == "generate"]
-    if kind not in GEN_KINDS | {"image", "image_edit", "multiview_image"} and not gens:
+    if kind not in GEN_KINDS | IMAGE_KINDS and not gens:
         warnings.append("no finished generation in the chain; this step needs a model in Studio")
-    regens = sum(1 for e in chain if e.get("kind") in GEN_KINDS) if kind in GEN_KINDS else 0
+    # A modular asset has one generation per part: the cap counts attempts at the same part.
+    part = step.get("part")
+    regens = sum(1 for e in chain if e.get("kind") in GEN_KINDS and e.get("part") == part) \
+        if kind in GEN_KINDS else 0
     if regens >= 3:
-        errors.append("re-roll cap: an asset gets at most 2 regenerations; fix the image instead")
+        errors.append(f"re-roll cap: {'part ' + repr(part) if part else 'an asset'} gets at most "
+                      "2 regenerations; fix the image instead")
     last = {k: i for i, k in enumerate(kinds)}
     if kind == "texture" and "retopo" in last and last.get("texture", -1) < last["retopo"] \
             and "texture" in last:

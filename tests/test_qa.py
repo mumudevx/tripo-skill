@@ -26,6 +26,7 @@ METRIC_KEYS = {
 CODES = {
     "OVER_BUDGET", "NON_MANIFOLD", "HOLES", "LOOSE_PARTS", "FLIPPED_NORMALS", "SLIVERS",
     "GROUND_SLAB", "NOT_GROUNDED", "ASYMMETRY", "BACK_COPY", "UV_OVERLAP", "LOW_TEXEL",
+    "UV_COLLAPSED",
     "PALETTE_DRIFT", "BAKED_LIGHT", "TOO_MANY_INFLUENCES", "MULTI_MATERIAL", "TEXTURE_OVERSIZE",
 }
 
@@ -196,7 +197,7 @@ class QaFixtures(unittest.TestCase):
         self.assertAlmostEqual(m["weld_eps"],
                                1e-5 * sum(s * s for s in m["bbox"]["size"]) ** 0.5, places=9)
         self.assertEqual(set(m["ground"]), {"min_z", "low_band_tris_pct", "slab"})
-        self.assertEqual(set(m["uv"]), {"overlap_pct", "oob_pct"})
+        self.assertEqual(set(m["uv"]), {"overlap_pct", "oob_pct", "fill_pct", "flat_tris_pct"})
         self.assertEqual(set(m["skin"]), {"joints", "max_influences"})
         self.assertIn("score", m["baked_light"])
         self.assertTrue(all(set(i) == {"name", "w", "h"} for i in m["images"]))
@@ -268,6 +269,20 @@ class QaSynthetic(unittest.TestCase):
         r = qa(bad)
         self.assertEqual(r["metrics"]["flipped_pct"], 100.0)
         self.assertEqual(len(by_code(r, "FLIPPED_NORMALS")), 1)
+
+    def test_collapsed_uvs(self):
+        # two quads as four triangles; in "bad" one triangle has all its UVs in one point
+        quad = "v 0 0 0\nv 1 0 0\nv 1 0 1\nv 0 0 1\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\n"
+        good = self.tmp / "uv_good.obj"
+        good.write_text(quad + "f 1/1 2/2 3/3\nf 1/1 3/3 4/4\n")
+        bad = self.tmp / "uv_bad.obj"
+        bad.write_text(quad + "f 1/1 2/2 3/3\nf 1/1 3/1 4/1\n")
+        g, b = qa(good), qa(bad)
+        self.assertEqual(g["metrics"]["uv"]["flat_tris_pct"], 0.0)
+        self.assertGreater(g["metrics"]["uv"]["fill_pct"], 95)
+        self.assertEqual(by_code(g, "UV_COLLAPSED"), [])
+        self.assertEqual(b["metrics"]["uv"]["flat_tris_pct"], 50.0)
+        self.assertEqual(len(by_code(b, "UV_COLLAPSED")), 1)
 
     def test_severity_table(self):
         table = json.loads(THRESHOLDS.read_text())

@@ -97,6 +97,7 @@ CODES = {
     "ASYMMETRY": (_get("asymmetry", "mean_dist_pct"), "asymmetry_pct_max", ">"),
     "BACK_COPY": (_get("back_relief"), "back_relief_max", ">"),
     "UV_OVERLAP": (_get("uv", "overlap_pct"), "uv_overlap_pct_max", ">"),
+    "UV_COLLAPSED": (_get("uv", "flat_tris_pct"), "uv_flat_tris_pct_max", ">"),
     "LOW_TEXEL": (_get("texel_density"), "texel_density_min", "<"),
     "PALETTE_DRIFT": (_get("palette", "delta_e_mean"), "palette_delta_e_max", ">"),
     "BAKED_LIGHT": (_get("baked_light", "score"), "baked_light_max", ">"),

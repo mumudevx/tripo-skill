@@ -98,6 +98,21 @@ class StudioPlan(unittest.TestCase):
         r = studio_plan.check(self.smart(budget_tris=6000), chain)
         self.assertTrue(any("re-roll cap" in e for e in r["errors"]))
 
+    def test_reroll_cap_counts_per_part(self):
+        chain = [dict(done("smart_mesh", n), part="head") for n in (1, 2, 3)]
+        head = dict(self.smart(budget_tris=6000), part="head")
+        self.assertFalse(studio_plan.check(head, chain)["ok"])
+        body = dict(head, part="body")
+        self.assertTrue(studio_plan.check(body, chain)["ok"])
+
+    def test_canvas_image_steps_need_no_model(self):
+        for kind in ("element_extraction", "cutout"):
+            step = {"kind": kind, "label": f"crate-{kind}-v01", "params": {}}
+            out = studio_plan.check(step, [])
+            self.assertTrue(out["ok"], out)
+            self.assertEqual(out["estimate"]["credits"], 0)
+            self.assertEqual(out["warnings"], [])
+
     def test_user_supplied_raw_counts_as_a_model(self):
         r = studio_plan.check({"kind": "retopo", "label": "crate-retopo-v01",
                                "params": {"budget_tris": 6000}},

@@ -16,9 +16,10 @@ MAX_DESCRIPTION = 1024
 FILE_STRUCTURE_SCRIPTS = (
     "common.py", "glbstat.py", "bl.py", "studio_plan.py",
     "studio/state.js", "studio/open_settings.js",
+    "studio/canvas_wait.js", "studio/canvas_nodes.js", "studio/canvas_images.js",
     "blender/_io.py", "blender/skill_io.py", "blender/qa.py", "blender/render_sheet.py",
     "blender/fixkit/normals.py", "blender/fixkit/ops.py", "blender/normalize.py",
-    "blender/apply_recipe.py", "blender/export.py",
+    "blender/apply_recipe.py", "blender/export.py", "blender/join_head.py",
     "preflight_ref.py", "blender/preflight_img.py",
     "profile.py", "asset_state.py", "log_asset.py", "godot_place.py",
     "godot/aabb.gd", "godot/rig_accept.gd", "lessons.py",
