@@ -141,14 +141,15 @@ def clear_scene() -> None:
             coll.remove(block)
 
 
-def load_model(path: str) -> list:
-    """Clear the scene, import GLB/GLTF/FBX/OBJ (chosen by magic bytes) and return
+def load_model(path: str, keep: bool = False) -> list:
+    """Clear the scene (unless `keep`), import GLB/GLTF/FBX/OBJ (chosen by magic bytes) and return
     every imported object (meshes, armatures, empties)."""
     import bpy
     if not os.path.isfile(path):
         raise FileNotFoundError(f"model not found: {path}")
     fmt = sniff(path)
-    clear_scene()
+    if not keep:
+        clear_scene()
     before = set(bpy.data.objects)
     if fmt in ("glb", "gltf"):
         bpy.ops.import_scene.gltf(filepath=path)

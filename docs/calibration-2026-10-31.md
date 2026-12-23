@@ -77,3 +77,7 @@ Corpus fire rate at the current threshold (148 unlabelled models): NON_MANIFOLD 
 - New labels are the lever: a sliver-heavy model that looks wrong in game, a turned, declared-symmetric model with a real missing part, and a copied back on a non-round object would each let one code be judged again.
 - SLIVERS may separate per generation mode (raw v3.1 against decimate outputs); that needs labels of both kinds.
 - Info codes that fire on most raw outputs (HOLES 79%, NON_MANIFOLD and SLIVERS 57%) are leads only; the report table shows info rows only when they matter for the asset (qa-checklist.md section 6).
+
+## Added 2026-12-23: `UV_COLLAPSED`
+
+Not part of the run above. Measured with a separate script (share of triangles under half a texel at 2048) on 150 local raw outputs: max 3.2%, third highest 0.8%. One model with visibly smeared paint: 13.4%. Threshold 5.0 lies in that gap, but on one positive only, so it ships as `info`.

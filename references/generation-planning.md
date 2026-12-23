@@ -74,7 +74,7 @@ Do Edit Mesh before Smart UV and texture: regional regeneration can move nearby 
 
 ## 5. UVs
 
-- Smart Mesh output has usable UVs. Run **Smart UV** when the texture will be repainted, tiled or reskinned (variants, decals, trim sheets): large structure-aligned islands, three more layouts are free retries, pick by Utilization and by whole panels staying whole.
+- Smart Mesh output usually has usable UVs, not always: one 20,299 triangle character had 13% of its triangles without texture area, and every texture on it smeared. `qa.py` reports it as `UV_COLLAPSED`; a new texture alone does not help. Run **Smart UV** when the texture will be repainted, tiled or reskinned (variants, decals, trim sheets): large structure-aligned islands, three more layouts are free retries, pick by Utilization and by whole panels staying whole.
 - Smart UV and Retopo change UVs: generate the texture after them, never before.
 - Any later UV change in a DCC: duplicate the model first, the Tripo texture is bound to the original UVs.
 
@@ -99,7 +99,7 @@ Ask once, only for objects with movable or detachable parts (doors, lids, wheels
 | one piece, split by Tripo | generation, then Segment (Balance first, merge over-split pieces) and Fill Parts (AI Completion) | 100 + 10 + segment (not measured) |
 | parts at generation | HD Model, Generate in Parts (Simple), Polycount at least 10,000, then Segment -> Fill Parts, texture, Retopo | 150 + texture + 35 |
 
-- Parts come only from Tripo or from splitting one model, never one image and one generation per part (K16, lesson L1): such parts do not fit together or look like one family.
+- Never one **independently made** image and one generation per part (K16, lesson L1): such parts do not fit together or look like one family. Parts made from one approved picture do (head from the full body, or Element Extraction on the canvas): `modular-characters.md`.
 - Expect pieces named `tripo_part_N`, not one per listed part; small neighbours merge. Keep a parts list to 6 or fewer. A split model costs about 1.5x its budget in triangles after gap filling.
 - Write the image so each part has its own main colour and a gap between parts (`prompting.md`).
 - Pivots (hinge, hub, grip) are set locally: a lid's origin goes on its rear hinge axis, not its bottom centre.
@@ -107,7 +107,7 @@ Ask once, only for objects with movable or detachable parts (doors, lids, wheels
 ## 8. Characters and anything to be rigged
 
 - Pose: the reference passes `image-preflight.md` item 7 (A-pose at about 40 degrees or T-pose, empty hands, clear gaps, nothing loose that flaps: scarves, capes, long hair, bandana tails). Held props and weapons are separate models.
-- **Split for detail**: generating the head on its own (Head Extraction template, its own polycount and texture) keeps far more face detail than a full-body pass, at the cost of assembly. Use it for heroes the camera sees up close; NPCs stay one piece.
+- **Split for detail**: a character with adult proportions whose face is seen gets its head as a second generation (own image, own four views, own texture), joined locally with `join_head.py`: 220 instead of 110 credits. Body near 5,000, head 8,000. Crowd NPCs and big-headed stylised characters stay one piece. Routes, reference prompts and the join: `modular-characters.md`.
 - Rig and animations come after generation and every geometry fix (`rigging.md`).
 
 ## 9. Image pre-steps in Studio (paid, optional)
@@ -142,4 +142,5 @@ Direction, scale and pivot are set locally from the placeholder (`normalize.py`,
 | new prop family, unknown budget | Smart Mesh P2.0 Quad, Customize Poly Counts 3K/5K/7K/9K; keep the winner for the family | 110 |
 | chest with an opening lid, close camera | P2.0 Quad 7,000 from a multiview with the lid half open; Edit Mesh for holes; Smart UV; texture 2K; split lid locally, pivot on the hinge | 110 + edit + UV |
 | hero character | HD H3.5 Ultra 200,000, Texture 4K + PBR; Retopo Triangle to the budget; Auto Rig; animations | 150 + 35 + 20 + presets (0) |
+| adult character with a visible face | body and head as two multiview Smart Meshes (Triangle, 5,000 and 8,000), texture 2K each; `join_head.py`; `rig_humanoid.py` | 220 |
 | rigged NPC | Smart Mesh P2.0 from an A-pose image at the budget; texture 2K; Auto Rig (Mixamo); presets | 110 + 20 |

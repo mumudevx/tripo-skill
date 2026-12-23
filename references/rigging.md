@@ -30,12 +30,26 @@ Then export (section 5) and run the local checks (sections 6-8) before spending 
 
 ## 4. Animations (K9, B16)
 
-Ask every time a rig is done, once, with both routes and their cost. Suggested wording (Turkish):
+Ask every time a rig is done, once, with the routes and their cost. Suggested wording (Turkish):
 
 > Rig tamam. Animasyon nasıl olsun?
 > 1. Tripo: hazır kütüphane 0 kredi (idle, walk, run, jump, slash, shoot, hit, cheer ...), metinden hareket (Text to Motion) 20 kredi.
 > 2. Godot'da kendi ya da ücretsiz (Mixamo) kliplerini BoneMap ile uyarla: 0 kredi.
+> 3. Blender'da basit idle, walk, run, el sallama: 0 kredi.
 > Hangisi, hangi animasyonlar?
+
+### 4a. Rig and simple clips in Blender (0 credits)
+
+Default for characters joined or assembled in Blender, and enough for most game NPCs:
+
+`bl.py rig_humanoid.py -- --model <joined.glb> --out-model export/<id>_rigged.glb [--clips idle,walk,run,wave]`
+
+- Needs a person standing on z = 0, facing -Y (`--yaw` turns it), arms free of the body in the front view.
+- 22 Mixamo-named bones, no fingers; at most 4 influences; the head part 100% on `Head`; clips `idle-loop`, `walk-loop`, `run-loop`, `wave`, in place, 24 fps.
+- Tried on three characters (head + body adult, five-part adult, chibi with a long coat): all passed `rig_accept` with every bone matched by name.
+- Read `clips.*.slide_pct` (a planted foot, 0.12 to 0.41 seen) and `sink_pct` (0 to 0.6 seen), then **look**: render each clip from the front, the side and close to the neck and shoulders.
+- Wrong joint? Correct it with `--joints` (values from the result's `joints`, in body heights).
+- Known limits: a long coat follows a raised arm (the chibi's flap lifts in `wave`), no cloth or finger motion, clips are plain. For acted motion use Studio Auto Rig (20) or Mixamo clips: the bone names already fit.
 
 ### Studio presets (free)
 

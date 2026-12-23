@@ -33,6 +33,8 @@ async () => {
   // Segmented choices (Texture Quality 2K/4K/8K, Topology Quad/Triangle): the chosen one has data-state="on".
   const chosen = p ? [...p.querySelectorAll('button[data-state=on]')].map((b) => norm(b.innerText)).filter(Boolean) : [];
   const inputs = p ? [...p.querySelectorAll('input:not([type=checkbox])')].map((i) => ({ value: i.value, type: i.type })) : [];
+  // What Studio will really use: a box can show a typed number that was never taken over (studio-ui.md 3).
+  const sliders = p ? [...p.querySelectorAll('[role=slider]')].map((s) => Number(s.getAttribute('aria-valuenow'))) : [];
   tap(opener); await W(300);
-  return { ok: !!p, opener: norm(opener.innerText), text, toggles, chosen, inputs };
+  return { ok: !!p, opener: norm(opener.innerText), text, toggles, chosen, inputs, sliders };
 }

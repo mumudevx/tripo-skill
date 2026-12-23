@@ -60,12 +60,12 @@ const leaf = (t) => [...document.querySelectorAll('body *')].filter((e) => vis(e
 ```
 
 - **State is in the DOM.** Switches are `[role=switch]` / `button[aria-checked]` (`aria-checked="true"` = on). Segmented choices (2K/4K/8K, Quad/Triangle) are buttons with `data-state="on"`. The active HD Model / Smart Mesh tab has dark text (`color` starts `oklab(0 `). Read these; never trust a click.
-- **Text fields** (Polycount, prompts): set the value through the native setter and fire `input`, then read `value` back:
+- **Text fields** (Polycount, prompts): **focus the field first**, set the value through the native setter, fire `input`, then blur:
   ```js
-  const set = (el, v) => { Object.getOwnPropertyDescriptor(el.constructor.prototype, 'value').set.call(el, String(v));
+  const set = (el, v) => { el.focus(); Object.getOwnPropertyDescriptor(el.constructor.prototype, 'value').set.call(el, String(v));
     el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); el.blur(); };
   ```
-  Studio clamps out-of-range values on blur (a polycount under 500 becomes 500): read the value after blur.
+  Studio takes the number over **on blur**, and `blur()` on a field without focus fires nothing. Without `el.focus()` the box shows your number while Studio generates with the default 5,000 (2026-12-23: 20,000 and 8,000 asked, 5,358 and 4,627 delivered, four meshes paid twice). So never trust the box: close the popover, open it again and read the slider (`open_settings.js` -> `sliders`). Out-of-range values are clamped (under 500 becomes 500).
 - **A switch that is already in the wanted state is never clicked** (a click turns it off). Read, then click only when it differs, then read again.
 - **Uploads** go through chrome-live `upload_file` on the file input (find its uid with a targeted `take_snapshot`); there is no drag and drop. Multiview has one input per slot. Check the thumbnail appeared in the right slot before going on.
 - **Waiting.** Smart Mesh finishes in under a minute; HD H3.5 in 1 to 10 minutes; texture a few minutes; retargeting a minute or two. Wait inside one script (loop on a selector or on the button becoming enabled, at most ~5 minutes per call) and return the result; do not poll with many small calls. A long job keeps running if the tab reloads: reopen the model URL.
@@ -75,7 +75,7 @@ const leaf = (t) => [...document.querySelectorAll('body *')].filter((e) => vis(e
 
 | setting | behaviour | what to do |
 |---|---|---|
-| Smart Mesh Topology and Polycount | resets to Quad / a default count between models although the popover says it saves | set and read back on every model |
+| Smart Mesh Topology and Polycount | resets to Quad / a default count between models although the popover says it saves | set and read back on every model, from the slider after reopening the popover (section 3) |
 | HD Geometry & Texture popover | keeps the last values across models and sessions (seen 2026-12-05: Ultra on, 8K, Remove Lighting on, PBR on, Polycount 5,000,000) | read every toggle and the polycount before every HD generation |
 | `8K Texture` switch (HD tab) | was on | off unless the step asks for an 8K repaint source |
 | Texture Resolution (Texture tool) | remembers the last choice, can jump back to 8K after a reload | read back before Generate Texture |
@@ -87,6 +87,8 @@ const leaf = (t) => [...document.querySelectorAll('body *')].filter((e) => vis(e
 ## 5. Multiview slots
 
 - Slots: Front, Left, Back, Right. The Left slot's icon faces image-left: put the view whose visible side is on the image's left there (sandwich-truck batch 1). When unsure, compare the slot icons with the view.
+- **Fill the slots last to first: Back, Right, Left, Front.** A filled slot loses its file input, so in any other order the next image lands in the wrong slot (2026-12-23: the left view went into Right, caught on the thumbnails). Look at the four thumbnails before the click.
+- The canvas Multi-view node's "Left" output is the image for the Left slot.
 - Three-quarter views are not side views: leave that slot empty rather than fill it with a turned view. Front + back only is a valid input.
 - A symmetric object can use the same image for front and back with the sides empty.
 - All views must agree on height, proportions, part count and colours; a disagreeing back view is the main cause of a wrong back. Check before the paid click (`image-preflight.md`).
@@ -124,6 +126,9 @@ const leaf = (t) => [...document.querySelectorAll('body *')].filter((e) => vis(e
 | file | spends | returns |
 |---|---|---|
 | `state.js` | nothing | `url`, `page`, `model_id`, `balance`, `tab`, `buttons` (labels with prices), `switches`, `privacy`, `chosen`, `popover`, `panel` text, `toasts` |
+| `canvas_wait.js` | nothing | Agentic Canvas: waits up to 55 s, returns why it stopped (`confirmation`, `idle`, `timeout`), `balance`, chat tail, nodes |
+| `canvas_nodes.js` | nothing | Agentic Canvas: settings and prices of every node |
+| `canvas_images.js` | nothing | Agentic Canvas: signed full-size URL of every image node (thumbnails are 600 px) |
 | `open_settings.js` | nothing | opens the current tab's settings popover, returns `text`, `toggles` (row, on), `chosen` (segmented), `inputs` (values), closes it |
 
 Setting values and clicking Generate stay inline in your own `evaluate_script` (section 3), so every paid click is a visible, single, deliberate call.
